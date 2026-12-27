@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Outlook Register 一键部署脚本（Linux x86_64，Python 3.11+，root 运行）
+# gpt全流程注册机 一键部署脚本（Linux x86_64，Python 3.11+，root 运行）
 # 用法： sudo bash deploy.sh
 set -euo pipefail
 
@@ -52,7 +52,7 @@ if [ ! -d /root/.config/RegisterEngine/config ]; then
     echo "    [warn] --init-config 未成功，首次运行时将尝试自动初始化"
 fi
 
-echo "[5/10] 安装 Outlook Register 依赖（/opt/outlook-register/.venv）..."
+echo "[5/10] 安装 gpt全流程注册机 依赖（/opt/outlook-register/.venv）..."
 if [ ! -x "$BASE/outlook-register/.venv/bin/python" ]; then
   "$PYTHON_BIN" -m venv "$BASE/outlook-register/.venv"
 fi

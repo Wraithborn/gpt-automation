@@ -1,4 +1,4 @@
-# Outlook Register · 协议注册 + 协议支付源码（脱敏可部署版）
+# gpt全流程注册机 · 协议注册 + 协议支付源码（脱敏可部署版）
 
 一套可部署的 **Outlook 邮箱协议注册 ChatGPT 账号** WebUI 源码，附带协议支付后端源码与通用卡台适配接口。
 
@@ -70,7 +70,7 @@
 ## 目录结构
 
 ```text
-outlook-register/              # Outlook Register WebUI（后端 FastAPI + 前端 Vue3 源码/已构建 static）
+outlook-register/              # gpt全流程注册机 WebUI（后端 FastAPI + 前端 Vue3 源码/已构建 static）
   webui/app.py                 # 后端入口
   webui/registrar.py           # 注册调度；Outlook/iCloud 邮箱转交 grt_engine
   webui/grt_engine.py          # 注册引擎桥接
@@ -149,6 +149,15 @@ sudo bash deploy.sh
 - 使用独立临时目录导入测试 `paycore.app.server` 成功（`IMPORT_OK`）；默认卡台配置为空，`create_card` 返回 `CARD_PLATFORM_NOT_CONFIGURED`。
 - 源码脱敏后尚未在全新服务器/容器上完成 `deploy.sh` 全流程端到端实测；能否一次注册成功取决于部署者填写的邮箱池、代理、卡台/AI 配置以及目标机 Python/pip/网络环境。
 - 首次安装依赖包较多，耗时取决于网络。
+
+---
+
+
+### 可选网关服务
+
+- 支付后端可选网关：`paycore/tools/socks5_gateway.py`、`paycore/tools/tempmail_bridge.py`
+- 服务模板：`deploy/paycore-gw-ca.service`、`deploy/paycore-gw-jp.service`、`deploy/paycore-tempmail.service`
+- 配置模板：`paycore/config/gateway.env.example`（自行填写上游代理地址，仓库不含真实凭据）
 
 ---
 

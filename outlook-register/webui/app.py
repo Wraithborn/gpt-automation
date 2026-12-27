@@ -101,7 +101,7 @@ logger = logging.getLogger("webui")
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
-app = FastAPI(title="GPT Outlook Register WebUI", docs_url=None, redoc_url=None)
+app = FastAPI(title="gpt全流程注册机", docs_url=None, redoc_url=None)
 app.include_router(qualification_router)
 app.include_router(proxy_screening_router)
 app.include_router(partner_router)

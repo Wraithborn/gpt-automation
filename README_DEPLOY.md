@@ -1,6 +1,6 @@
 # 部署与配置说明（脱敏可部署版）
 
-本包是可交付部署的**脱敏源码**：包含 Outlook 注册面板、内置协议注册引擎、自动退款执行器，以及协议支付后端源码。所有真实凭据、个人/上游身份信息、卡台厂商实现与名称、代理账号、AI Key、硬编码支付公钥、邮箱/账号数据库和日志均已移除。
+本包是可交付部署的**脱敏源码**：包含 gpt全流程注册机、内置协议注册引擎、自动退款执行器，以及协议支付后端源码。所有真实凭据、个人/上游身份信息、卡台厂商实现与名称、代理账号、AI Key、硬编码支付公钥、邮箱/账号数据库和日志均已移除。
 
 ## 一、一键部署
 
@@ -23,7 +23,7 @@ sudo bash deploy.sh
 
 ## 二、目录说明
 
-- `outlook-register/`：Outlook 注册面板完整源码（FastAPI + Vue3；含已构建 `webui/static`）
+- `outlook-register/`：gpt全流程注册机完整源码（FastAPI + Vue3；含已构建 `webui/static`）
   - `webui/registrar.py` 注册调度；`webui/grt_engine.py` 将 `icloud_relay` / `outlook` 邮箱注册转交内置引擎
   - `webui/refund_api.py` 自动退款接口（`/api/refund/*`）
   - `webui/paycore.py`、`paycore_api.py`、`paycore_keys.py` 对接本机协议支付后端
@@ -35,6 +35,7 @@ sudo bash deploy.sh
 - `support_refund/`：自动退款执行器（`.env.example` 为配置模板）
 - `register-engine-main/`：内置 `sms_tool v2026.12.24` 注册协议引擎源码（含 Linux `libsentinel_vm.so`）
 - `deploy.sh`、`deploy/`：一键安装脚本与 systemd/nginx 模板
+- 可选网关服务模板：`deploy/paycore-gw-ca.service`、`deploy/paycore-gw-jp.service`、`deploy/paycore-tempmail.service`，对应工具在 `paycore/tools/socks5_gateway.py`、`paycore/tools/tempmail_bridge.py`；配置参考 `paycore/config/gateway.env.example`（需自行填写上游代理地址，不能直接使用示例占位值）
 
 ## 三、注册协议调用链
 

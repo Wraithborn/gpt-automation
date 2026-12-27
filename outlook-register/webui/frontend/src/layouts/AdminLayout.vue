@@ -79,7 +79,7 @@ onBeforeUnmount(() => mediaQuery?.removeEventListener?.('change', updateViewport
     <el-aside v-if="!isMobile" :width="collapse ? '64px' : '220px'" class="sidebar">
       <div class="brand" :class="{ mini: collapse }">
         <span class="logo"><el-icon :size="18"><Platform /></el-icon></span>
-        <span v-if="!collapse" class="brand-name">Outlook Register</span>
+        <span v-if="!collapse" class="brand-name">gpt全流程注册机</span>
       </div>
       <el-scrollbar>
         <el-menu :default-active="activeMenu" router :collapse="collapse" class="side-menu">

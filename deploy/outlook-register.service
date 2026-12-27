@@ -1,5 +1,5 @@
 [Unit]
-Description=Outlook Register WebUI (register-engine protocol)
+Description=gpt全流程注册机 WebUI (register-engine protocol)
 After=network.target
 
 [Service]

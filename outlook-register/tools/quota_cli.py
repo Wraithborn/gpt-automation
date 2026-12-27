@@ -1,7 +1,7 @@
 """额度查询 CLI：stdin 收 JSON，stdout 出单行 JSON。
 
 必须用 /opt/paycore/venv/bin/python 运行（依赖该环境的 playwright 与 app 模块）。
-Outlook Register 以子进程方式调用，避免跨 venv 导入。
+gpt全流程注册机 以子进程方式调用，避免跨 venv 导入。
 """
 from __future__ import annotations
 
