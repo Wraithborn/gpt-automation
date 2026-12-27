@@ -2,6 +2,9 @@
 .env
 .env.*
 !.env.example
+deploy-inputs.local.env
+deploy-inputs*.local.*
+*.local.env
 *.db
 *.db-wal
 *.db-shm

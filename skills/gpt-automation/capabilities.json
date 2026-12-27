@@ -1,0 +1,45 @@
+{
+  "name": "gpt-automation",
+  "version": "1.0.0",
+  "project": "gpt全流程注册机",
+  "entrypoint": "python3 skills/gpt-automation/scripts/gptctl.py",
+  "output": "JSON on stdout; all commands accept --json",
+  "core_scope": [
+    "latest GPT protocol registration (register-engine-main/sms_tool: protocol + passwordless + mailbox OTP, no SMS)",
+    "account orchestration (mailbox pool, account pool, single registration, auto loop, proxy pool, registered results, run logs)",
+    "GPT protocol payment / refund / card platform adapter (paycore + support_refund + paycore/app/cardplatform.py)",
+    "multi-region top-up / upgrade (paycore modules upgrade/business/redeem/shared/codex)"
+  ],
+  "commands": [
+    {"command": "doctor", "risk": "readonly", "requires_confirmation": false, "description": "检查路径、Python、服务、端口与面板 HTTP 可达性"},
+    {"command": "status", "risk": "readonly", "requires_confirmation": false, "description": "返回服务状态、邮箱池统计、auto-loop 状态、PayCore 可达性摘要"},
+    {"command": "capabilities", "risk": "readonly", "requires_confirmation": false, "description": "输出本能力清单"},
+    {"command": "deploy checklist", "risk": "readonly", "requires_confirmation": false, "description": "输出部署所需材料清单（人类可据此准备）"},
+    {"command": "deploy validate --inputs FILE", "risk": "readonly", "requires_confirmation": false, "description": "校验部署输入文件；只返回缺失项/掩码，不回显密钥"},
+    {"command": "deploy plan", "risk": "readonly", "requires_confirmation": false, "description": "输出部署步骤、备份/回滚说明与当前体检摘要"},
+    {"command": "deploy apply --repo-root PATH --confirm DEPLOY", "risk": "high", "requires_confirmation": true, "confirm": "DEPLOY", "description": "执行 deploy.sh 安装源码/venv/systemd/nginx；可能覆盖 /opt 下既有部署（自动备份为 .bak-时间戳）"},
+    {"command": "deploy verify", "risk": "readonly", "requires_confirmation": false, "description": "部署后验收：doctor + 服务/统计 HTTP 检查"},
+    {"command": "api METHOD /api/... [--data-file FILE] --confirm API", "risk": "variable", "requires_confirmation": true, "confirm": "API", "description": "统一调用面板 API；GET 不需要确认，非 GET 需要 --confirm API"},
+    {"command": "runs list", "risk": "readonly", "requires_confirmation": false, "description": "列出注册运行记录"},
+    {"command": "register one --confirm REGISTER", "risk": "medium", "requires_confirmation": true, "confirm": "REGISTER", "description": "启动一次 GPT 协议注册（消耗邮箱/代理额度）"},
+    {"command": "auto start --options-file FILE --confirm START", "risk": "medium", "requires_confirmation": true, "confirm": "START", "description": "启动 GPT 协议全自动批量注册循环（消耗邮箱/代理/注册额度）"},
+    {"command": "auto status|pause|resume|stop", "risk": "readonly for status; medium for control", "requires_confirmation": "AUTO for pause/resume/stop", "confirm": "AUTO", "description": "查询/控制自动注册循环"},
+    {"command": "paycore settings|plans|balance|accounts|proxies|catalog|orders|keys", "risk": "readonly", "requires_confirmation": false, "description": "查询 PayCore 通道配置/余额/套餐/订单等只读信息"},
+    {"command": "refund accounts|jobs", "risk": "readonly", "requires_confirmation": false, "description": "查询可退款账号与退款任务"},
+    {"command": "refund start --data-file FILE --confirm REFUND", "risk": "high", "requires_confirmation": true, "confirm": "REFUND", "description": "启动自动退款（涉及资金/账号，必须客户明确指令）"},
+    {"command": "qualification presets|asn-policy|accounts|proxies|batch", "risk": "readonly", "requires_confirmation": false, "description": "查询多地区支付资格检测相关只读信息；创建/修改检测任务请用 api 并确认"}
+  ],
+  "secret_policy": {
+    "never_echo": ["password", "api_key", "app_secret", "cookie", "totp", "private_key", "proxy_credentials"],
+    "never_commit": [".env", "deploy-inputs.local.env", "real cardplatform credentials", "databases", "logs"],
+    "inputs_template": "skills/gpt-automation/templates/deploy-inputs.example.env"
+  },
+  "environment_variables": {
+    "GPTCONTROL_PANEL_URL": "面板地址，默认自动探测 http://127.0.0.1:8891 或 :8765",
+    "GPTCONTROL_PAYCORE_URL": "PayCore 控制台地址，默认 http://127.0.0.1:8788 或 :8787",
+    "GPTCONTROL_PANEL_ROOT": "默认 /opt/outlook-register",
+    "GPTCONTROL_ENGINE_ROOT": "默认 /opt/register-engine-main（回退 /opt/GPT-Register-Tool-main）",
+    "GPTCONTROL_PAYCORE_ROOT": "默认 /opt/paycore（回退 /opt/gptpay）",
+    "GPTCONTROL_REFUND_ROOT": "默认 /opt/support_refund"
+  }
+}

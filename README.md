@@ -1,8 +1,26 @@
 # gpt全流程注册机 · 协议注册 + 协议支付源码（脱敏可部署版）
 
-一套可部署的 **Outlook 邮箱协议注册 ChatGPT 账号** WebUI 源码，附带协议支付后端源码与通用卡台适配接口。
+一套可部署的 **GPT 全流程注册机**：最新 GPT 协议注册（邮箱 OTP / passwordless，无需 SMS 接码）+ 账号编排 + PayCore 协议支付/退款/卡台对接 + 多地区充值源码。
 
 > 本仓库只包含代码与部署模板，**不包含任何真实密钥、账号、邮箱池、代理、卡台凭据、个人或上游身份信息、运行数据**。部署者需自行填写自己的资源。
+
+## 🤖 AI Skill：让 AI 自动部署并驱动本项目
+
+仓库内置项目 Skill：`skills/gpt-automation/SKILL.md`，以及统一 JSON CLI：
+
+```bash
+python3 skills/gpt-automation/scripts/gptctl.py doctor --json
+python3 skills/gpt-automation/scripts/gptctl.py deploy checklist --json
+```
+
+AI 代理打开仓库时会先读到 `AGENTS.md` / `CLAUDE.md`（以及 `.claude/skills/gpt-automation/`、`.agents/skills/gpt-automation/` 入口），自动加载本 Skill：
+
+- **部署前**：`doctor` 体检 → `deploy checklist` 获取材料清单 → 客户按 `templates/deploy-inputs.example.env` 准备材料 → `deploy validate` → `deploy plan`
+- **部署**：客户确认后 `deploy apply --confirm DEPLOY` → `deploy verify`
+- **驱动**：`status`、`runs list`、`register one`、`auto start/status/pause/resume/stop`、`paycore ...`、`refund accounts/jobs/start`、`qualification ...`、通用 `api`
+- **安全边界**：真实密钥永不回显/不提交；注册、支付、退款、删改、部署等动作必须客户明确确认
+
+详见 [skills/gpt-automation/SKILL.md](skills/gpt-automation/SKILL.md) 与 [skills/gpt-automation/capabilities.json](skills/gpt-automation/capabilities.json)。
 
 ---
 
