@@ -247,7 +247,7 @@ def build_status() -> dict:
     if a.get("ok"):
         body = a.get("body") or {}
         out["auto"] = {k: body.get(k) for k in ("state", "running", "paused", "concurrency", "requested_concurrency", "effective_concurrency", "target_count", "registered_ok", "registered_fail") if k in body}
-    ps = http_request("GET", base + "/api/paycore/settings", timeout=4)
+    ps = _api_call("GET", "/api/paycore/settings", base=base, timeout=4)
     if ps.get("ok"):
         cfg = (ps.get("body") or {}).get("config") or {}
         out["paycore"]["panel_settings"] = {k: cfg.get(k) for k in ("configured", "api_key_masked", "base_url") if k in cfg}
@@ -476,7 +476,14 @@ def _api_call(method: str, path: str, payload=None, base: str = "", timeout: flo
     if not path.startswith("/"):
         path = "/" + path
     url = (base or pick_panel_base()).rstrip("/") + path
-    return http_request(method.upper(), url, payload=payload, timeout=timeout)
+    res = http_request(method.upper(), url, payload=payload, timeout=timeout)
+    # Live deployments that still use the legacy real module names expose
+    # /api/gptpay/* instead of the sanitized public /api/paycore/* prefix.
+    if not res.get("ok") and res.get("status") == 404 and path.startswith("/api/paycore"):
+        alt_path = path.replace("/api/paycore", "/api/gptpay", 1)
+        alt_url = (base or pick_panel_base()).rstrip("/") + alt_path
+        res = http_request(method.upper(), alt_url, payload=payload, timeout=timeout)
+    return res
 
 
 def cmd_api(args):
