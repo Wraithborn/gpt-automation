@@ -32,18 +32,18 @@
 
 ## 功能总览
 
-- **Outlook 邮箱协议注册**
+- **GPT 协议注册（邮箱 OTP / passwordless，无需 SMS 接码）**
   - 单次注册、全自动批量、代理池、邮箱池管理、注册结果、运行记录
   - 内置 `sms_tool v2026.12.24` 协议注册引擎，通过 `--registration-driver protocol --registration-mode passwordless --mailbox-file <临时邮箱文件> --output-dir runtime --proxy <面板代理>` 执行
   - 支持导入 Outlook 四件套（`email----password----client_id----refresh_token`）或 iCloud 取件链接（`email----https://有效链接`）
   - 成功自动回写面板 `registered` 表与凭证；失败记录 runs / 邮箱池状态；日志按 SSE 实时输出
-- **注册结果管理**：凭证查看、导出、换绑邮箱池/结果等
+- **注册结果管理**：凭证查看、导出等
 - **自动退款**：`PayCore 通道` 内「自动退款」tab，`support_refund/` 执行器（help OAuth 登录 + ChatKit + AI 回复）
 - **协议支付源码（`paycore/`）**
   - OpenAI Checkout / 自定义结账 / pure pay / plus checkout / Codex / upgrade / business 等 `modules/` 协议支付代码
   - OpenAPI v1、任务调度、自动开卡/销卡流程、控制台静态 UI
   - **通用卡台适配层占位** `paycore/app/cardplatform.py`：不含任何具体卡台实现，部署者按自己的卡台文档实现 `CardPlatformClient` 即可对接
-- **支付资格检测**：多地区支付资格探测（`outlook-register/qualification`、`webui/momo_checker.py`）
+- **支付资格检测**：多地区支付资格探测（`outlook-register/qualification`）
 
 ---
 
@@ -72,11 +72,11 @@
 ```text
 outlook-register/              # gpt全流程注册机 WebUI（后端 FastAPI + 前端 Vue3 源码/已构建 static）
   webui/app.py                 # 后端入口
-  webui/registrar.py           # 注册调度；Outlook/iCloud 邮箱转交 grt_engine
+  webui/registrar.py           # 注册调度；唯一注册后端为 grt_engine（GPT 协议 passwordless）
   webui/grt_engine.py          # 注册引擎桥接
   webui/refund_api.py          # 自动退款 API
   webui/paycore.py, paycore_api.py, paycore_keys.py
-  auth_flow.py, http_client.py, fingerprint.py, sms_provider.py, sentinel*.py
+  http_client.py               # 公共 HTTP 工具
   webui/frontend/src/          # 前端源码
   webui/static/                # 已构建静态资源（免 npm build）
 paycore/                       # 协议支付后端（FastAPI，默认 127.0.0.1:8787）

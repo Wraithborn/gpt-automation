@@ -37,6 +37,8 @@ sudo bash deploy.sh
 - `deploy.sh`、`deploy/`：一键安装脚本与 systemd/nginx 模板
 - 可选网关服务模板：`deploy/paycore-gw-ca.service`、`deploy/paycore-gw-jp.service`、`deploy/paycore-tempmail.service`，对应工具在 `paycore/tools/socks5_gateway.py`、`paycore/tools/tempmail_bridge.py`；配置参考 `paycore/config/gateway.env.example`（需自行填写上游代理地址，不能直接使用示例占位值）
 
+> 核心范围：最新 GPT 协议注册（`register-engine-main/sms_tool`，protocol + passwordless + 邮箱 OTP，无需 SMS 接码）、账号编排、GPT 协议支付/退款/卡台对接、多地区充值。旧的 Dango `auth_flow`、短信接码、Roxy 浏览器注册、换绑邮箱池、旧 MoMo 接口等非核心代码已从主项目移除。
+
 ## 三、注册协议调用链
 
 ```
