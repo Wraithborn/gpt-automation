@@ -68,18 +68,6 @@ const routes = [
     redirect: { path: '/paycore', query: { tab: 'refund' } },
   },
   {
-    path: '/rebind-pool',
-    name: 'rebind-pool',
-    component: () => import('@/views/RebindPool.vue'),
-    meta: { title: '换绑邮箱池', icon: 'Switch', group: '数据' },
-  },
-  {
-    path: '/rebind-results',
-    name: 'rebind-results',
-    component: () => import('@/views/RebindResults.vue'),
-    meta: { title: '换绑结果', icon: 'DocumentChecked', group: '数据' },
-  },
-  {
     path: '/runs',
     name: 'runs',
     component: () => import('@/views/Runs.vue'),
@@ -90,12 +78,6 @@ const routes = [
     name: 'mail',
     component: () => import('@/views/MailConfig.vue'),
     meta: { title: '邮箱配置', icon: 'Message', group: '配置' },
-  },
-  {
-    path: '/settings/sms',
-    name: 'sms',
-    component: () => import('@/views/SmsConfig.vue'),
-    meta: { title: '接码配置', icon: 'Iphone', group: '配置' },
   },
   {
     path: '/settings/export',

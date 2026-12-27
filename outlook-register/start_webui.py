@@ -14,7 +14,6 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from webui.roxy_config import bootstrap_windows_user_roxy_environment
 
 # Windows 控制台 GBK 编码兼容：强制 UTF-8 输出
 if sys.platform.startswith("win"):
@@ -29,8 +28,6 @@ ROOT = Path(__file__).resolve().parent
 
 
 def main():
-    bootstrap_windows_user_roxy_environment()
-
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default="127.0.0.1", help="监听地址 (默认 127.0.0.1)")
     ap.add_argument("--port", type=int, default=8765, help="监听端口 (默认 8765)")

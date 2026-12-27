@@ -21,7 +21,6 @@ from urllib.parse import urlsplit
 from . import db, registrar
 from .proxy_screening import DynamicProxyFactory, FixedAsnConfig
 from .asn_performance import AsnPerformanceStore
-from .roxy_bridge import PROFILE_POOL
 from mail_providers import MailProviderError, get_provider_class
 from safe_diagnostics import safe_public_error, safe_url, sanitize_observable
 
@@ -60,18 +59,6 @@ def resolve_auto_concurrency(
     profile_capacity: int = MAX_AUTO_CONCURRENCY,
 ) -> tuple[int, int]:
     requested = normalize_auto_concurrency((options or {}).get("concurrency"))
-    if str((options or {}).get("driver") or "protocol").lower() == "roxy":
-        try:
-            egress_capacity = int(
-                (options or {}).get("_roxy_egress_capacity", profile_capacity)
-            )
-        except (TypeError, ValueError):
-            egress_capacity = 0
-        return requested, min(
-            requested,
-            max(0, int(profile_capacity)),
-            max(0, egress_capacity),
-        )
     if (options or {}).get("fixed_asn_config"):
         return requested, requested
     return requested, min(requested, len(_unique_proxy_resources(options)))
@@ -409,19 +396,10 @@ class AutoLoopController:
                 return {"ok": False, "error": f"已经在跑了 (state={self._state})"}
             next_options = dict(options or {})
             next_resources = _unique_proxy_resources(next_options)
-            requested, effective = resolve_auto_concurrency(
-                next_options,
-                profile_capacity=PROFILE_POOL.max_size,
-            )
+            requested, effective = resolve_auto_concurrency(next_options)
             if effective < 1:
                 return {"ok": False, "error": "没有可独占的代理/出口资源"}
-            is_roxy = str(next_options.get("driver") or "protocol").lower() == "roxy"
-            if next_options.get("fixed_asn_config") and not is_roxy:
-                next_resources = [""] * effective
-            elif is_roxy:
-                # Roxy's bridge owns the real hashed-egress leases. Controller
-                # placeholders only prevent its workers from contending for the
-                # protocol proxy pool before they reach that bridge.
+            if next_options.get("fixed_asn_config"):
                 next_resources = [""] * effective
             # Validate/switch the shared pool before mutating controller state.
             # An active lease can reject a pool change; in that case the
@@ -443,9 +421,7 @@ class AutoLoopController:
             self._last_message = "auto-loop 启动"
             # Worker 数不能超过规范化代理/出口或 Roxy Profile 容量。
             self._requested_concurrency, self._concurrency = requested, effective
-            self._proxy_pool = [] if is_roxy else [
-                resource for resource in next_resources if resource
-            ]
+            self._proxy_pool = [resource for resource in next_resources if resource]
             self._proxy_resources = next_resources
             # 目标成功数（0=不限量）
             self._target_count = max(0, int(self._options.get("target_count") or 0))

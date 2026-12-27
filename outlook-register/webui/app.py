@@ -35,13 +35,8 @@ from .partner_api import router as partner_router  # noqa: E402
 from .paycore_api import router as paycore_router  # noqa: E402
 from .refund_api import router as refund_router  # noqa: E402
 from .proxy_screening import ProxyGenerationError  # noqa: E402
-from .rebind_service import SERVICE as REBIND_SERVICE  # noqa: E402
 from .auto_loop import CONTROLLER as AUTO_LOOP  # noqa: E402
 from .exporter import _decode_jwt_payload, _get_auth  # noqa: E402
-from .roxy_config import (  # noqa: E402
-    RoxyConfigurationError,
-    require_roxy_configuration,
-)
 from mail_providers import (  # noqa: E402
     ImportValidationError,
     MailProviderError,
@@ -68,16 +63,6 @@ try:
 except Exception as _e:
     logging.getLogger("webui").warning(f"[startup] cancel stale runs 失败: {_e}")
 
-# 换绑 worker 只存在于当前进程内；重启后单独结束遗留换绑快照，
-# 不复用也不修改上面的注册任务恢复流程。
-try:
-    _cancelled_rebind_runs = db.cancel_running_rebind_runs()
-    if _cancelled_rebind_runs > 0:
-        logging.getLogger("webui").info(
-            f"[startup] 标记 {_cancelled_rebind_runs} 个上次进程遗留换绑任务为已取消"
-        )
-except Exception as _e:
-    logging.getLogger("webui").warning(f"[startup] cancel stale rebind runs 失败: {_e}")
 
 
 try:
@@ -139,42 +124,6 @@ def api_select_account(req: AccountSelectReq):
     return {"ok": True, "account": account}
 
 
-@app.on_event("startup")
-async def _start_deferred_rebind_maintenance() -> None:
-    """Start historical rebind cleanup after the HTTP listener is ready."""
-    async def run_maintenance() -> None:
-        try:
-            await asyncio.to_thread(REBIND_SERVICE.initialize_maintenance)
-        except Exception:
-            logger.exception("[startup] deferred rebind maintenance failed")
-
-    app.state.rebind_maintenance_task = asyncio.create_task(run_maintenance())
-
-
-def _require_healthy_roxy_egress() -> int:
-    """Fail before mailbox claim when every known Roxy exit is unavailable."""
-    try:
-        from .roxy_bridge import (
-            RoxyEgressHealthCheckError,
-            available_roxy_egress_capacity,
-        )
-
-        capacity = available_roxy_egress_capacity(
-            retired_profile_ids=set(db.list_retired_roxy_profile_ids()),
-            retired_ip_tags=set(db.list_retired_roxy_ip_tags()),
-        )
-    except RoxyEgressHealthCheckError as exc:
-        raise HTTPException(503, str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(
-            400,
-            safe_public_error(exc, "Roxy 健康出口容量检查"),
-        ) from exc
-    if capacity < 1:
-        raise HTTPException(400, "Roxy 当前没有通过隔离检查的健康出口；未占用邮箱")
-    return capacity
-
-
 # ──────────────────────── Pydantic 模型 ────────────────────────
 
 
@@ -205,42 +154,9 @@ class ImportReq(BaseModel):
     )
 
 
-class RebindMailboxImportReq(BaseModel):
-    text: str = Field(..., description="每行一个换绑邮箱：邮箱----收信API")
-
-
-class RebindStartReq(BaseModel):
-    emails: list[str] = Field(default_factory=list, description="要换绑的已注册账号")
-    proxy: str = ""
-    proxies: list[str] = Field(default_factory=list, description="换绑专用代理列表")
-    mail_timeout: float = Field(120.0, ge=10.0, le=600.0)
-    concurrency: int = Field(3, ge=1, le=20)
-
-class RebindExportSelection(BaseModel):
-    run_id: str
-    email: str
-
-
-class RebindAuthorizationSelection(BaseModel):
-    source_run_id: str
-    old_email: str
-    new_email: str
-
-
-class RebindAuthorizationRetryReq(BaseModel):
-    items: list[RebindAuthorizationSelection] = Field(default_factory=list)
-    proxy: str = ""
-    concurrency: int = Field(1, ge=1, le=20)
-
-
-class ExportRebindReq(BaseModel):
-    format: str = Field(..., description="格式 id，见 GET /api/rebind/export/formats")
-    items: list[RebindExportSelection] = Field(default_factory=list)
-
-
 class RegisterReq(BaseModel):
     email: Optional[str] = Field(None, description="留空 = 自动 claim 下一个 available")
-    driver: str = Field("protocol", pattern="^(protocol|roxy)$", description="protocol 或 roxy")
+    driver: str = Field("protocol", pattern="^protocol$", description="GPT 协议注册")
     want_access_token: bool = True
     want_session_token: bool = True
     want_refresh_token: bool = False
@@ -264,223 +180,12 @@ class RegisterReq(BaseModel):
     protocol_passwordless_relaxed_window: bool = False
 
 
-class RetryFailedAttemptReq(BaseModel):
-    email: str
-    driver: str = Field("protocol", pattern="^(protocol|roxy)$")
-    proxy: str = ""
-    proxy_pool: str = ""
-    fixed_asn_config: Optional[dict] = None
-    otp_timeout: int = registrar.REGISTRATION_OTP_TIMEOUT_SECONDS
-    otp_timeout_default_version: int = 0
-    native_pointer_submit: bool = True
-    trusted_keyboard_submit: bool = True
-    async_email_submit: bool = False
-    roxy_system_direct: bool = False
-
-
-# ──────────────────────── 换绑邮箱池 / 批量换绑 API ────────────────────────
-
-
-@app.get("/api/rebind/pool")
-def api_rebind_pool():
-    return {
-        "ok": True,
-        "items": db.list_rebind_mailboxes(),
-        "stats": db.rebind_mailbox_stats(),
-    }
-
-
-@app.post("/api/rebind/pool/import")
-def api_rebind_pool_import(req: RebindMailboxImportReq):
-    try:
-        result = db.import_rebind_mailboxes(req.text)
-    except ValueError as exc:
-        try:
-            errors = json.loads(str(exc))
-        except (TypeError, ValueError, json.JSONDecodeError):
-            errors = [{"line": 0, "error": str(exc)}]
-        return JSONResponse(
-            status_code=422,
-            content={"ok": False, "message": "换绑邮箱导入失败，整批未写入", "errors": errors},
-        )
-    return {"ok": True, **result, "stats": db.rebind_mailbox_stats()}
-
-
-@app.delete("/api/rebind/pool/{email}")
-def api_rebind_pool_delete(email: str):
-    if not db.delete_rebind_mailbox(email):
-        raise HTTPException(409, "邮箱不存在或正在被换绑任务使用")
-    return {"ok": True, "email": email.strip().lower()}
-
-
-@app.post("/api/rebind/pool/{email}/release")
-def api_rebind_pool_release(email: str):
-    """Release only a mailbox confirmed to have failed before rebind submission."""
-    if not db.release_failed_rebind_mailbox(email):
-        raise HTTPException(409, "只能释放系统明确判定为“换绑提交前失败”的邮箱；待核验/待补授权邮箱禁止释放")
-    return {"ok": True, "email": email.strip().lower(), "status": "available"}
-
-
-@app.get("/api/rebind/runs")
-def api_rebind_runs():
-    return {"ok": True, "items": REBIND_SERVICE.list_runs()}
-
-@app.get("/api/rebind/export/formats")
-def api_rebind_export_formats():
-    return {"ok": True, "formats": export_formats.list_formats()}
-
-
-@app.post("/api/rebind/export")
-def api_export_rebind(req: ExportRebindReq):
-    fmt = export_formats.get_format(req.format)
-    if fmt is None:
-        raise HTTPException(400, f"未知导出格式: {req.format}")
-    try:
-        rows = REBIND_SERVICE.export_rows([item.model_dump() for item in req.items])
-    except ValueError as exc:
-        raise HTTPException(409, str(exc)) from exc
-
-    base = {
-        "ok": True,
-        "count": len(rows),
-        "filename": fmt.filename,
-        "label": fmt.label,
-        "mode": fmt.mode,
-        "mime": fmt.mime,
-    }
-    if fmt.mode == "download":
-        blob = export_formats.render_bytes(rows, fmt)
-        return {**base, "b64": base64.b64encode(blob).decode("ascii"), "size": len(blob)}
-    return {**base, "text": export_formats.render_text(rows, fmt)}
-
-
-@app.delete("/api/rebind/runs/{run_id}/items/{email}")
-def api_rebind_result_delete(run_id: str, email: str):
-    """Delete one archived rebind result without touching the account or mailbox."""
-    if not REBIND_SERVICE.delete_result(run_id, email) and not db.delete_rebind_run_item(run_id, email):
-        raise HTTPException(409, "结果不存在、任务仍在处理，或结果已被删除")
-    return {"ok": True, "run_id": run_id, "email": email.strip().lower()}
-
-
-@app.post("/api/rebind/start")
-def api_rebind_start(req: RebindStartReq):
-    # 换绑必须显式使用独立代理，避免误用注册代理池或意外直连。
-    proxies = [str(value or "").strip() for value in (req.proxies or []) if str(value or "").strip()]
-    proxy = (req.proxy or "").strip()
-    if not proxies and not proxy:
-        raise HTTPException(400, "请先配置至少一个换绑专用代理")
-    try:
-        result = REBIND_SERVICE.start(
-            req.emails,
-            proxy=proxy,
-            proxies=proxies,
-            mail_timeout=req.mail_timeout,
-            concurrency=req.concurrency,
-        )
-    except ValueError as exc:
-        raise HTTPException(409, str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(500, safe_public_error(exc, "启动换绑任务")) from exc
-    return {"ok": True, **result}
-
-
-@app.post("/api/rebind/retry-authorization")
-def api_rebind_authorization_retry(req: RebindAuthorizationRetryReq):
-    try:
-        result = REBIND_SERVICE.start_authorization_retry(
-            [item.model_dump() for item in req.items],
-            proxy=(req.proxy or "").strip(),
-            concurrency=req.concurrency,
-        )
-    except ValueError as exc:
-        raise HTTPException(409, str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(500, safe_public_error(exc, "启动换绑补授权任务")) from exc
-    return {"ok": True, **result}
-
-
-@app.get("/api/rebind/authorization-status/{job_id}")
-def api_rebind_authorization_status(job_id: str):
-    result = REBIND_SERVICE.authorization_status(job_id)
-    if result is None:
-        raise HTTPException(404, "换绑补授权任务不存在或服务已重启")
-    return {"ok": True, **result}
-
-
-@app.post("/api/rebind/authorization/{job_id}/cancel")
-def api_cancel_rebind_authorization(job_id: str):
-    if not REBIND_SERVICE.cancel_authorization_retry(job_id):
-        raise HTTPException(404, "任务不存在或已经结束")
-    return {"ok": True, "run_id": job_id, "status": "cancelling"}
-
-
-@app.get("/api/rebind/status/{run_id}")
-def api_rebind_status(run_id: str):
-    result = REBIND_SERVICE.status(run_id)
-    if result is None:
-        raise HTTPException(404, "换绑任务不存在或已重启清理")
-    return {"ok": True, **result}
-
-
-@app.post("/api/rebind/{run_id}/cancel")
-def api_rebind_cancel(run_id: str):
-    if not REBIND_SERVICE.cancel(run_id):
-        raise HTTPException(404, "任务不存在或已经结束")
-    return {"ok": True, "run_id": run_id, "status": "cancelling"}
-
-
 # ──────────────────────── API ────────────────────────
 
 
 @app.get("/api/health")
 def health():
-    roxy_egress_check_ok = True
-    roxy_egress_error = None
-    try:
-        from .roxy_bridge import (
-            PROFILE_POOL,
-            RoxyEgressHealthCheckError,
-            available_roxy_egress_capacity,
-        )
-
-        roxy_profile_pool = PROFILE_POOL.status()
-    except Exception:  # noqa: BLE001 - health remains available without Roxy
-        logger.warning("[health] Roxy Profile pool status unavailable")
-        roxy_profile_pool = {
-            "capacity": 5,
-            "slots": 0,
-            "in_use": 0,
-            "available": False,
-        }
-        available_roxy_egress_capacity = None
-    try:
-        roxy_egress_capacity = (
-            available_roxy_egress_capacity(
-                retired_profile_ids=set(db.list_retired_roxy_profile_ids()),
-                retired_ip_tags=set(db.list_retired_roxy_ip_tags()),
-                refresh_stale=True,
-            )
-            if callable(available_roxy_egress_capacity)
-            else 0
-        )
-    except RoxyEgressHealthCheckError as exc:
-        logger.warning("[health] Roxy egress health check unavailable")
-        roxy_egress_capacity = None
-        roxy_egress_check_ok = False
-        roxy_egress_error = str(exc)
-    except Exception as exc:  # noqa: BLE001 - capacity is advisory health metadata
-        logger.warning("[health] Roxy egress capacity unavailable")
-        roxy_egress_capacity = None
-        roxy_egress_check_ok = False
-        roxy_egress_error = safe_public_error(exc, "Roxy 健康出口容量检查")
-    return {
-        "ok": True,
-        "stats": db.stats(),
-        "roxy_profile_pool": roxy_profile_pool,
-        "roxy_egress_capacity": roxy_egress_capacity,
-        "roxy_egress_check_ok": roxy_egress_check_ok,
-        "roxy_egress_error": roxy_egress_error,
-    }
+    return {"ok": True, "stats": db.stats()}
 
 
 @app.get("/api/ready")
@@ -650,17 +355,15 @@ def api_proxy_test(req: ProxyTestReq):
 def api_register(req: RegisterReq):
     """启动注册任务，返回 run_id。前端拿 run_id 去 /api/runs/{run_id}/stream 订阅 SSE。"""
     driver = (req.driver or "protocol").strip().lower()
-    if driver == "roxy":
-        if (req.proxy or "").strip():
-            raise HTTPException(400, "Roxy 当前使用 Profile 自身出口，不接受单独代理参数")
-        if (req.proxy_pool or "").strip():
-            raise HTTPException(400, "Roxy 当前使用 Profile 自身出口，不接受协议代理池参数")
-        try:
-            require_roxy_configuration()
-        except RoxyConfigurationError as exc:
-            raise HTTPException(400, str(exc)) from exc
-        _require_healthy_roxy_egress()
+    if driver != "protocol":
+        raise HTTPException(400, "当前仅支持 GPT 协议注册，Roxy 浏览器注册已移除")
+    from . import grt_engine
     mail_source = db.get_setting("mail_source", "outlook")
+    if mail_source not in grt_engine.SUPPORTED_KINDS:
+        raise HTTPException(
+            400,
+            f"当前仅支持 GPT 协议注册引擎的邮箱来源: outlook / icloud_relay，当前设置={mail_source}",
+        )
     proxy_pool_text = (req.proxy_pool or "").strip()
     if driver == "protocol" and not proxy_pool_text and not req.fixed_asn_config:
         # Legacy clients only sent the single `proxy` field. Treat that as a
@@ -750,12 +453,6 @@ def api_register(req: RegisterReq):
             ),
             "allow_existing_login": req.allow_existing_login,
             "want_2fa": req.want_2fa,
-            "native_pointer_submit": bool(req.native_pointer_submit)
-            and (req.driver or "protocol").strip().lower() == "roxy",
-            "trusted_keyboard_submit": bool(req.trusted_keyboard_submit)
-            and (req.driver or "protocol").strip().lower() == "roxy",
-            "async_email_submit": bool(req.async_email_submit)
-            and (req.driver or "protocol").strip().lower() == "roxy",
             "protocol_passwordless_send": bool(req.protocol_passwordless_send)
             and (req.driver or "protocol").strip().lower() == "protocol",
             "protocol_passwordless_relaxed_window": bool(req.protocol_passwordless_relaxed_window)
@@ -927,159 +624,6 @@ def _has_same_identity_registration_progress(registered: dict) -> bool:
     )
 
 
-@app.post("/api/registered/failed_attempts/retry")
-def api_retry_failed_attempt(req: RetryFailedAttemptReq):
-    email = (req.email or "").strip().lower()
-    failed = db.list_failed_attempt_results(limit=2, offset=0, query=email)
-    exact = [row for row in failed if row.get("email") == email]
-    operation_state = db.get_registered_operation_state(email)
-    if len(exact) != 1 and not operation_state.get("authorized_pending"):
-        raise HTTPException(409, "该账号当前不是可重试的失败尝试")
-
-    registered = db.get_registered(email, include_pending_password=True) or {}
-    has_password = bool((registered.get("password") or "").strip())
-    has_registration_progress = _has_same_identity_registration_progress(registered)
-
-    if db.has_completed_registration_evidence(registered):
-        raise HTTPException(409, "该账号凭据已完整，不能从失败尝试重新注册")
-
-    driver = (req.driver or "protocol").strip().lower()
-    proxy = (req.proxy or "").strip()
-    proxy_pool_text = (req.proxy_pool or "").strip()
-    otp_timeout = _normalize_registration_request_otp_timeout(
-        req.otp_timeout,
-        req.otp_timeout_default_version,
-    )
-    # A password-pending credential row that is no longer a failed-attempt row
-    # continues through the existing same-identity authorization path.
-    if not exact and has_password and has_registration_progress:
-        options = {
-            "proxy": proxy,
-            "otp_timeout": otp_timeout,
-            "bind_missing_2fa": True,
-            "2fa_max_attempts": 2,
-            "2fa_retry_delay": 2.0,
-            "reconcile_failed_continuation": True,
-        }
-        try:
-            run_id = registrar.start_registered_reauthorization([email], options)
-        except db.RegisteredIdentityUnavailableError:
-            raise HTTPException(409, "该账号状态已变化或已在其他任务中")
-        logger.info("[failed-retry] continuation %s -> %s", run_id, email)
-        return {
-            "ok": True,
-            "run_id": run_id,
-            "email": email,
-            "route": "continuation",
-        }
-
-    proxy_lease = None
-    lease_handed_off = False
-    if driver == "protocol":
-        if not proxy_pool_text and not req.fixed_asn_config:
-            # Keep compatibility with callers that still send one proxy.
-            proxy_pool_text = proxy
-        if not proxy_pool_text and not req.fixed_asn_config:
-            raise HTTPException(400, "纯协议注册必须走代理池，请先配置可用代理")
-        try:
-            proxy_lease = (
-                AUTO_LOOP.acquire_protocol_proxy(proxy_pool_text, req.fixed_asn_config)
-                if req.fixed_asn_config
-                else AUTO_LOOP.acquire_protocol_proxy(proxy_pool_text)
-            )
-        except TimeoutError as exc:
-            raise HTTPException(503, f"代理池暂无可用独占出口：{exc}") from exc
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
-        except ProxyGenerationError as exc:
-            raise HTTPException(503, str(exc)) from exc
-        except RuntimeError as exc:
-            raise HTTPException(409, str(exc)) from exc
-        except Exception as exc:  # noqa: BLE001 - fail closed for pool errors
-            raise HTTPException(503, safe_public_error(exc, "代理池独占出口")) from exc
-    else:
-        if proxy_pool_text:
-            raise HTTPException(400, "Roxy 重试不接受协议代理池参数")
-        try:
-            require_roxy_configuration()
-        except RoxyConfigurationError as exc:
-            raise HTTPException(400, str(exc)) from exc
-        if not req.roxy_system_direct:
-            _require_healthy_roxy_egress()
-
-    try:
-        registered_extra = registered.get("extra") if isinstance(registered.get("extra"), dict) else {}
-        password_confirmed = bool((registered.get("password") or "").strip()) and (
-            registered_extra.get("pending") is False
-        )
-        claim_account_email = ""
-        if password_confirmed:
-            # A confirmed-password retry owns a registered identity lease. Read the
-            # pool row without changing it, then let create_run claim it in the same
-            # transaction as the run and lease so a delete/retry race cannot leave
-            # an orphan run.
-            account = db.get_account(email)
-            if account:
-                claim_account_email = email
-        else:
-            # A pending candidate has not yet proved server-side password acceptance.
-            # Preserve its existing same-email registration claim behavior.
-            account = db.claim_account(email)
-        if not account:
-            # Non-pooled/ephemeral providers derive the mailbox from configuration
-            # rather than outlook_accounts. They still must retry the exact same
-            # email; pooled providers fail closed when their mailbox row is gone.
-            configured_kind = str(db.get_setting("mail_source", "outlook") or "outlook").strip().lower()
-            try:
-                provider_class = get_provider_class(configured_kind)
-            except Exception:
-                provider_class = None
-            if provider_class is None or getattr(provider_class, "pooled", True):
-                raise HTTPException(409, "该账号邮箱池记录缺失，无法安全启动同邮箱注册")
-            account = {"email": email, "kind": configured_kind}
-        if not account:
-            raise HTTPException(409, "该账号已在处理中、已完成或状态已变化")
-        options = {
-            "driver": driver,
-            "want_access_token": True,
-            "want_session_token": True,
-            "want_refresh_token": False,
-            "proxy": proxy_lease.proxy if proxy_lease is not None else proxy,
-            "otp_timeout": otp_timeout,
-            "allow_existing_login": True,
-            "want_2fa": True,
-            "native_pointer_submit": bool(req.native_pointer_submit) and driver == "roxy",
-            "trusted_keyboard_submit": bool(req.trusted_keyboard_submit) and driver == "roxy",
-            "async_email_submit": bool(req.async_email_submit) and driver == "roxy",
-            "roxy_system_direct": bool(req.roxy_system_direct) and driver == "roxy",
-        }
-        if proxy_lease is not None:
-            options["proxy_pool"] = proxy_pool_text
-        try:
-            run_id = registrar.start_registration(
-                account,
-                options,
-                required_registered_emails=[email] if registered else None,
-                claim_account_email=claim_account_email,
-                on_finished=proxy_lease.release if proxy_lease is not None else None,
-            )
-            lease_handed_off = proxy_lease is not None
-        except db.RegisteredIdentityUnavailableError:
-            raise HTTPException(409, "该账号已被删除、状态已变化或已在其他任务中")
-        except Exception:
-            db.mark_failed(email, "重试任务启动失败")
-            raise
-        logger.info("[failed-retry] registration %s -> %s", run_id, email)
-        return {
-            "ok": True,
-            "run_id": run_id,
-            "email": email,
-            "route": "registration",
-        }
-    finally:
-        if proxy_lease is not None and not lease_handed_off:
-            proxy_lease.release()
-
 def _require_registered_operation_allowed(
     email: str,
     *,
@@ -1176,92 +720,6 @@ def _require_plus_check_allowed(emails: list[str]) -> None:
                 409,
                 "该身份注册未完成且没有可用 Access Token；请先继续失败任务",
             )
-
-
-class RefreshTokenBatchReq(BaseModel):
-    emails: list[str] = Field(default_factory=list, description="要获取 Refresh Token 的账号")
-    proxy: str = ""
-    concurrency: int = Field(3, ge=1, le=5)
-
-
-@app.post("/api/registered/refresh-token")
-def api_acquire_registered_refresh_tokens(req: RefreshTokenBatchReq):
-    emails = registrar._normalize_reauthorization_emails(req.emails)
-    if not emails:
-        raise HTTPException(400, "至少选择一个账号")
-    if len(emails) > 100:
-        raise HTTPException(400, "单次最多处理 100 个账号")
-
-    eligible = [
-        email
-        for email in emails
-        if registrar.get_refresh_token_eligibility(email)[0] == "eligible"
-    ]
-    if not eligible:
-        raise HTTPException(409, "所选账号均不符合获取 Refresh Token 的条件")
-    _require_registered_batch_allowed(eligible)
-
-    options = {
-        "proxy": (req.proxy or "").strip(),
-        "concurrency": req.concurrency,
-    }
-    try:
-        run_id = registrar.start_registered_refresh_token_batch(eligible, options)
-    except db.RegisteredIdentityUnavailableError:
-        raise HTTPException(409, "有账号状态已变化或已在其他任务中")
-    return {
-        "ok": True,
-        "run_id": run_id,
-        "count": len(eligible),
-        "skipped": len(emails) - len(eligible),
-    }
-
-
-@app.post("/api/registered/refresh-token/{run_id}/cancel")
-def api_cancel_registered_refresh_tokens(run_id: str):
-    if not registrar.cancel_registered_refresh_token_batch(run_id):
-        raise HTTPException(404, "任务不存在或已经结束")
-    return {"ok": True, "run_id": run_id, "status": "cancelling"}
-
-
-class ReauthorizeRegisteredReq(BaseModel):
-    emails: list[str] = Field(default_factory=list, description="要重新授权的已注册账号")
-    proxy: str = ""
-    otp_timeout: int = registrar.REGISTERED_REAUTH_OTP_TIMEOUT_SECONDS
-    bind_missing_2fa: bool = True
-    concurrency: int = Field(5, ge=1, le=5)
-
-
-
-@app.post("/api/registered/reauthorize")
-def api_reauthorize_registered(req: ReauthorizeRegisteredReq):
-    emails = registrar._normalize_reauthorization_emails(req.emails)
-    if not emails:
-        raise HTTPException(400, "至少选择一个账号")
-    if len(emails) > 100:
-        raise HTTPException(400, "单次最多处理 100 个账号")
-    _require_registered_reauthorization_batch_allowed(emails)
-
-    options = {
-        "proxy": (req.proxy or "").strip(),
-        "otp_timeout": registrar.normalize_otp_timeout(req.otp_timeout),
-        "bind_missing_2fa": bool(req.bind_missing_2fa),
-        "concurrency": req.concurrency,
-        "2fa_max_attempts": 2,
-        "2fa_retry_delay": 2.0,
-    }
-    try:
-        run_id = registrar.start_registered_reauthorization(emails, options)
-    except db.RegisteredIdentityUnavailableError:
-        raise HTTPException(409, "有账号状态已变化或已在其他任务中")
-    return {"ok": True, "run_id": run_id, "count": len(emails)}
-
-
-@app.post("/api/registered/reauthorize/{run_id}/cancel")
-def api_cancel_registered_reauthorization(run_id: str):
-    if not registrar.cancel_registered_reauthorization(run_id):
-        raise HTTPException(404, "任务不存在或已经结束")
-    return {"ok": True, "run_id": run_id, "status": "cancelling"}
 
 
 @app.get("/api/registered/{email}")
@@ -1511,131 +969,6 @@ def api_test_mail():
     return {"ok": True, "message": result.get("message", "连接成功")}
 
 
-# ──────────────────────── SMS 接码配置 ────────────────────────
-
-
-@app.get("/api/settings/sms")
-def api_get_sms_config():
-    return {"ok": True, "config": db.get_sms_config()}
-
-
-class SaveSmsConfigReq(BaseModel):
-    sms_enabled: Optional[str] = None              # "0" / "1"
-    sms_provider: Optional[str] = None             # smsbower / herosms
-    sms_api_key: Optional[str] = None              # 传 '***' 表示不修改
-    sms_country: Optional[str] = None              # ID 或国家代码（'52' / 'th'）
-    sms_service: Optional[str] = None              # OpenAI = 'dr'
-    sms_max_price: Optional[str] = None
-    sms_reuse_phone: Optional[str] = None
-    sms_phone_success_max: Optional[str] = None
-    sms_auto_country: Optional[str] = None
-    sms_strict_whitelist: Optional[str] = None
-    sms_allowed_countries: Optional[str] = None    # 逗号分隔的 ID 列表，自动选号时只从这里挑
-    sms_auto_min_stock: Optional[str] = None
-    sms_auto_max_price: Optional[str] = None
-    sms_max_phone_attempts: Optional[str] = None   # 空 = 用 provider 默认；>0 = 自定义
-    sms_per_phone_timeout: Optional[str] = None    # 单号等待秒数（默认 80）
-
-
-@app.post("/api/settings/sms")
-def api_save_sms_config(req: SaveSmsConfigReq):
-    db.save_sms_config(req.model_dump(exclude_none=True))
-    return {"ok": True, "config": db.get_sms_config()}
-
-
-@app.post("/api/settings/sms/test")
-def api_test_sms():
-    """测试 SMS provider 连通性：查询余额。"""
-    cfg = db.get_sms_internal_config()
-    if not cfg.get("sms_api_key"):
-        raise HTTPException(400, "未配置 sms_api_key")
-
-    import sys as _sys
-    ROOT_DIR = Path(__file__).resolve().parents[1]
-    if str(ROOT_DIR) not in _sys.path:
-        _sys.path.insert(0, str(ROOT_DIR))
-    from sms_provider import create_sms_provider
-    try:
-        provider = create_sms_provider(cfg["sms_provider"], cfg)
-        balance = provider.get_balance()
-        return {
-            "ok": True,
-            "provider": cfg["sms_provider"],
-            "balance": balance,
-            "message": f"连接成功，余额: {balance}",
-        }
-    except Exception as e:
-        raise HTTPException(500, f"连接失败: {e}")
-
-
-@app.get("/api/settings/sms/countries")
-def api_sms_top_countries():
-    """查询当前接码平台的国家排名（价格 + 库存）。"""
-    cfg = db.get_sms_internal_config()
-    if not cfg.get("sms_api_key"):
-        raise HTTPException(400, "未配置 sms_api_key")
-
-    import sys as _sys
-    ROOT_DIR = Path(__file__).resolve().parents[1]
-    if str(ROOT_DIR) not in _sys.path:
-        _sys.path.insert(0, str(ROOT_DIR))
-    from sms_provider import create_sms_provider, OPENAI_SMS_COUNTRIES, SMS_COUNTRY_NAMES_CN
-    try:
-        provider = create_sms_provider(cfg["sms_provider"], cfg)
-        rows = provider.get_top_countries(service=cfg.get("sms_service") or "dr")
-        for r in rows:
-            cid = str(r.get("country"))
-            r["openai_sms_safe"] = cid in OPENAI_SMS_COUNTRIES
-            r["name_cn"] = SMS_COUNTRY_NAMES_CN.get(cid, "未知")
-        return {"ok": True, "countries": rows[:30], "openai_sms_safe": list(OPENAI_SMS_COUNTRIES)}
-    except Exception as e:
-        raise HTTPException(500, f"查询失败: {e}")
-
-
-@app.get("/api/settings/sms/all_countries")
-def api_sms_all_countries(provider: str = ""):
-    """返回当前平台实际有库存的国家（动态查询）；查询失败则 fallback 到静态字典。"""
-    import sys as _sys
-    ROOT_DIR = Path(__file__).resolve().parents[1]
-    if str(ROOT_DIR) not in _sys.path:
-        _sys.path.insert(0, str(ROOT_DIR))
-    from sms_provider import SMS_COUNTRY_NAMES_CN, OPENAI_SMS_COUNTRIES, create_sms_provider
-
-    cfg = db.get_sms_internal_config()
-    if provider:
-        cfg["sms_provider"] = provider
-
-    # 尝试从平台 API 动态获取有库存的国家
-    if cfg.get("sms_api_key"):
-        try:
-            p = create_sms_provider(cfg["sms_provider"], cfg)
-            rows = p.get_top_countries(service=cfg.get("sms_service") or "dr")
-            countries = []
-            for r in rows:
-                cid = str(r.get("country") or "")
-                countries.append({
-                    "id": cid,
-                    "name_cn": SMS_COUNTRY_NAMES_CN.get(cid, f"国家{cid}"),
-                    "openai_sms_safe": cid in OPENAI_SMS_COUNTRIES,
-                    "price": r.get("price"),
-                    "count": r.get("count"),
-                })
-            if countries:
-                return {"ok": True, "countries": countries,
-                        "openai_sms_safe": list(OPENAI_SMS_COUNTRIES), "source": "live"}
-        except Exception:
-            pass
-
-    # fallback: 静态字典
-    items = sorted(SMS_COUNTRY_NAMES_CN.items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 9999)
-    countries = [
-        {"id": cid, "name_cn": name, "openai_sms_safe": cid in OPENAI_SMS_COUNTRIES}
-        for cid, name in items
-    ]
-    return {"ok": True, "countries": countries,
-            "openai_sms_safe": list(OPENAI_SMS_COUNTRIES), "source": "static"}
-
-
 # ──────────────────────── 自动导出 (CPA / SUB2API) ────────────────────────
 
 
@@ -1768,12 +1101,6 @@ class UpdateCredReq(BaseModel):
     totp_secret: Optional[str] = Field(None, description="新 TOTP secret，None=不修改")
 
 
-class ConfirmResetPasswordReq(BaseModel):
-    email: str = Field(..., description="已完成外部密码重置的账号邮箱")
-    password: str = Field(..., description="待服务端验证的新密码")
-    proxy: str = ""
-
-
 class FreezeRegisteredReq(BaseModel):
     email: str = Field(..., description="要冻结或解冻的账号邮箱")
     frozen: bool = True
@@ -1787,47 +1114,6 @@ def api_freeze_registered(req: FreezeRegisteredReq):
     if not db.set_registered_frozen(email, bool(req.frozen)):
         raise HTTPException(404, f"未找到已注册账号: {email}")
     return {"ok": True, "email": email, "frozen": bool(req.frozen)}
-
-
-@app.post("/api/registered/confirm_reset_password")
-def api_confirm_reset_password(req: ConfirmResetPasswordReq):
-    """Verify an externally reset password before persisting it locally."""
-    email = (req.email or "").strip().lower()
-    password = req.password if isinstance(req.password, str) else ""
-    if not email:
-        raise HTTPException(400, "email 不能为空")
-    if not password or not password.strip():
-        raise HTTPException(400, "密码不能为空")
-
-    _require_registered_operation_allowed(
-        email, allow_failed_recovery=True, reject_active=True
-    )
-    registered = db.get_registered(email, include_pending_password=True)
-    if not registered:
-        raise HTTPException(404, f"未找到已注册账号: {email}")
-    extra = registered.get("extra") or {}
-    if str(extra.get("pending_reason") or "") != db.PASSWORD_RECOVERY_REQUIRED:
-        raise HTTPException(409, "该账号当前不处于密码需重置状态")
-
-    try:
-        registrar.verify_registered_password(
-            email, password, {"proxy": (req.proxy or "").strip()}
-        )
-    except Exception as exc:
-        message = str(exc)
-        if "HTTP 401" in message:
-            raise HTTPException(401, "密码验证失败，请确认密码重置已生效且输入正确") from exc
-        if "HTTP 403" in message:
-            raise HTTPException(502, "服务端拒绝本次密码验证，请更换健康代理后重试") from exc
-        raise HTTPException(502, safe_public_error(exc, "password verification")) from exc
-
-    if not db.mark_password_verified(
-        email, password, allow_recovery_replace=True
-    ):
-        raise HTTPException(409, "账号状态已变化，密码未写入本地")
-
-    logger.info("[registered] 重置密码已通过服务端验证 email=%s", email)
-    return {"ok": True, "email": email}
 
 
 @app.post("/api/registered/update_credentials")
@@ -2200,7 +1486,7 @@ def api_check_plus(req: CheckPlusReq):
 
 class AutoLoopStartReq(BaseModel):
     """跟 RegisterReq 复用同样的字段，auto-loop 内部传给每个 run。"""
-    driver: str = Field("protocol", pattern="^(protocol|roxy)$")
+    driver: str = Field("protocol", pattern="^protocol$")
     want_access_token: bool = True
     want_session_token: bool = True
     want_refresh_token: bool = False
@@ -2221,42 +1507,22 @@ class AutoLoopStartReq(BaseModel):
 @app.post("/api/auto/start")
 def api_auto_start(req: AutoLoopStartReq):
     driver = (req.driver or "protocol").strip().lower()
-    if driver == "roxy" and (
-        (req.proxy or "").strip() or (req.proxy_pool or "").strip()
-    ):
-        raise HTTPException(400, "Roxy 自动循环当前使用 Profile 自身出口，不接受单独代理/代理池")
+    if driver != "protocol":
+        raise HTTPException(400, "当前仅支持 GPT 协议自动注册，Roxy 浏览器驱动已移除")
+    from . import grt_engine
+    mail_source = db.get_setting("mail_source", "outlook")
+    if mail_source not in grt_engine.SUPPORTED_KINDS:
+        raise HTTPException(
+            400,
+            f"当前仅支持 GPT 协议注册引擎的邮箱来源: outlook / icloud_relay，当前设置={mail_source}",
+        )
     options = req.model_dump()
-    if driver == "protocol" and not (req.proxy_pool or "").strip() and not req.fixed_asn_config:
-        # Keep old single-proxy clients working as a one-item pool while
-        # failing closed when neither form supplies an egress.
+    if not (req.proxy_pool or "").strip() and not req.fixed_asn_config:
+        # 兼容旧版单代理字段，但绝不允许空值回落直连。
         options["proxy_pool"] = (req.proxy or "").strip()
-    if driver == "protocol" and not options["proxy_pool"] and not req.fixed_asn_config:
+    if not options["proxy_pool"] and not req.fixed_asn_config:
         raise HTTPException(400, "协议自动循环必须走代理池，请先配置可用代理")
-    options["native_pointer_submit"] = bool(req.native_pointer_submit) and driver == "roxy"
-    if driver == "roxy":
-        try:
-            require_roxy_configuration()
-            from .roxy_bridge import (
-                RoxyEgressHealthCheckError,
-                available_roxy_egress_capacity,
-            )
-
-            capacity = available_roxy_egress_capacity(
-                retired_profile_ids=set(db.list_retired_roxy_profile_ids()),
-                retired_ip_tags=set(db.list_retired_roxy_ip_tags()),
-            )
-        except RoxyConfigurationError as exc:
-            raise HTTPException(400, str(exc)) from exc
-        except RoxyEgressHealthCheckError as exc:
-            raise HTTPException(503, str(exc)) from exc
-        except Exception as exc:
-            raise HTTPException(
-                400,
-                safe_public_error(exc, "Roxy 出口容量检查"),
-            ) from exc
-        if capacity < 1:
-            raise HTTPException(400, "Roxy 没有可独占的健康出口资源")
-        options["_roxy_egress_capacity"] = capacity
+    options["native_pointer_submit"] = False
     options["mail_settings_snapshot"] = db.get_mail_settings()
     options["otp_timeout"] = _normalize_registration_request_otp_timeout(
         req.otp_timeout,
