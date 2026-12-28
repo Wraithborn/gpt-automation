@@ -22,6 +22,14 @@ AI 代理打开仓库时会先读到 `AGENTS.md` / `CLAUDE.md`（以及 `.claude
 
 详见 [skills/gpt-automation/SKILL.md](skills/gpt-automation/SKILL.md) 与 [skills/gpt-automation/capabilities.json](skills/gpt-automation/capabilities.json)。
 
+## ✅ 实测记录（2026-12-28，脱敏）
+
+- 按本仓库清理版流程在 Linux 服务器上完成一次真实 GPT 协议 `passwordless` 注册测试
+- 使用 **Outlook 邮箱池 + HTTP 代理池**
+- 实测链路：代理预检 → passwordless 发送邮箱验证码 → Outlook IMAP 取码 → email OTP 校验 → 创建账号 → 获取 auth session → access token 校验 → TOTP 二验绑定 → 凭证回写
+- 结果：`1/1 registered successfully`，注册结果、access/session/refresh token 与 TOTP 均已正常落库
+- 本记录不含任何真实邮箱、密码、Token、TOTP secret、代理或服务器敏感信息
+
 ---
 
 ## 🚀 项目交流 · 靠谱 IP 选购 · 限时充值福利
