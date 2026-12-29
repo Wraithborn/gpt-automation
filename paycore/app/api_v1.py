@@ -28,7 +28,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from . import domains
+from . import config, domains
 
 router = APIRouter(prefix="/v1", tags=["OpenAPI v1"])
 
@@ -222,7 +222,7 @@ def openai_credit(payload: OpenAICreditReq,
     import sys as _sys  # noqa: PLC0415
     from pathlib import Path as _Path  # noqa: PLC0415
 
-    script = _Path("/opt/paycore/tools/openai_credit_cli.py")
+    script = _Path(config.HOME) / "tools" / "openai_credit_cli.py"
     if not script.exists():
         return {"ok": False, "error": "缺少 tools/openai_credit_cli.py"}
 
@@ -238,7 +238,7 @@ def openai_credit(payload: OpenAICreditReq,
         proc = subprocess.run(
             [_sys.executable, str(script)], input=_json.dumps(job),
             capture_output=True, text=True, timeout=300, env=env,
-            cwd="/opt/paycore")
+            cwd=str(config.HOME))
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": "执行超时（300s）"}
 

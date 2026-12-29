@@ -24,10 +24,11 @@ from typing import Any
 from fastapi import APIRouter, Body, Cookie, HTTPException, Query
 
 from app.session_guard import require_session
+from app import config
 
 router = APIRouter(prefix="/api/mailbox", tags=["mailbox"])
 
-TURB_ROOT = Path(os.environ.get("TURB_ROOT", "/opt/turb-register"))
+TURB_ROOT = Path(config.TURB_ROOT)
 TURB_DB = TURB_ROOT / "turb.sqlite3"
 ACCOUNTS_FILE = TURB_ROOT / "用于注册的邮箱.txt"
 API_ACCOUNTS_FILE = TURB_ROOT / "用于注册的API邮箱.txt"

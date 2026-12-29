@@ -25,8 +25,9 @@ import urllib.request
 import urllib.error
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-sys.path.insert(0, "/opt/dpr/菲区充值")
-sys.path.insert(0, "/opt/dpr")
+_MODULES_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.environ.get("DPR_MODULE_DIR") or os.path.join(_MODULES_ROOT, "shared"))
+sys.path.insert(0, _MODULES_ROOT)
 os.environ.setdefault("DPR_FRONT", "")
 import dpr_lib  # noqa: E402
 import pure_pay  # noqa: E402
@@ -89,11 +90,21 @@ def main():
     from playwright.sync_api import sync_playwright
     REQS, RESS = [], []
     with sync_playwright() as p:
+        _chrome = os.environ.get("CODEX_CHROME_PATH", "")
+        if not _chrome:
+            _chrome_candidates = [
+                r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+                os.path.join(os.environ.get("LOCALAPPDATA", ""), "Google", "Chrome", "Application", "chrome.exe"),
+                "/opt/google/chrome/chrome", "/usr/bin/google-chrome", "/usr/bin/chromium",
+            ]
+            _chrome = next((x for x in _chrome_candidates if x and os.path.isfile(x)), "")
+        _launch_kwargs = dict(headless=True, proxy={"server": PROXY_LOCAL}, user_agent=UA,
+                              args=["--disable-blink-features=AutomationControlled", "--no-sandbox"])
+        if _chrome:
+            _launch_kwargs["executable_path"] = _chrome
         ctx = p.chromium.launch_persistent_context(
-            os.environ.get("CODEX_BROWSER_PROFILE", ".uiproxyhub"),
-            executable_path="/opt/google/chrome/chrome",
-            headless=True, proxy={"server": PROXY_LOCAL}, user_agent=UA,
-            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"])
+            os.environ.get("CODEX_BROWSER_PROFILE", ".uiproxyhub"), **_launch_kwargs)
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
 
         def on_req(r):

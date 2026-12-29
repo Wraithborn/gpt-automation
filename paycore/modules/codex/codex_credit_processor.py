@@ -33,7 +33,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
-MODULE_DIR = os.environ.get("DPR_MODULE_DIR", "/opt/dpr/菲区充值")
+MODULE_DIR = os.environ.get("DPR_MODULE_DIR") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "shared")
 if MODULE_DIR not in sys.path:
     sys.path.insert(0, MODULE_DIR)
 os.environ.setdefault("DPR_FRONT", "")

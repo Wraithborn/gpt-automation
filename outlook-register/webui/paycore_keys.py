@@ -7,13 +7,24 @@ paycore 的 venv 执行 tools/quota_cli.py（复用它现成的登录能力）�
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import subprocess
 import time
+from pathlib import Path
 from typing import Any, Optional
 
-QUOTA_CLI = "/opt/outlook-register/tools/quota_cli.py"
-PAYCORE_PY = "/opt/paycore/venv/bin/python"
+_HERE = Path(__file__).resolve().parent
+_PANEL_ROOT = _HERE.parent
+_REPO_ROOT = _PANEL_ROOT.parent
+QUOTA_CLI = os.environ.get("GPTCONTROL_QUOTA_CLI") or str(_PANEL_ROOT / "tools" / "quota_cli.py")
+PAYCORE_PY = os.environ.get("GPTCONTROL_PAYCORE_PYTHON") or next(
+    (str(p) for p in [
+        _REPO_ROOT / "paycore" / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"),
+        Path("/opt/paycore/venv/bin/python"),
+    ] if p.is_file()),
+    str(_REPO_ROOT / "paycore" / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")),
+)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS api_keys (
@@ -146,12 +157,15 @@ def refresh_quota(key_id: int, *, password: str, totp_secret: str,
         "proxy": proxy,
     }, ensure_ascii=False)
 
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    env.setdefault("PAYCORE_HOME", str(_REPO_ROOT / "paycore"))
+    if os.name != "nt":
+        env.setdefault("DISPLAY", ":99")
     try:
         proc = subprocess.run(
             [PAYCORE_PY, QUOTA_CLI], input=job, capture_output=True,
-            text=True, timeout=timeout, cwd="/opt/outlook-register",
-            env={"DISPLAY": ":99", "PATH": "/usr/local/bin:/usr/bin:/bin",
-                 "PYTHONIOENCODING": "utf-8"})
+            text=True, timeout=timeout, cwd=str(_PANEL_ROOT), env=env)
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": f"查询超时（{timeout}s）"}
     except Exception as exc:  # noqa: BLE001

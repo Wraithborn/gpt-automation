@@ -38,10 +38,15 @@ import subprocess
 import sys
 import time
 import traceback
+from pathlib import Path
 
-DATA_DIR = "/opt/paycore/data"
-DB_PATH = f"{DATA_DIR}/paycore.db"
-TURB_DB = "/opt/turb-register/turb.sqlite3"
+_BASE = Path(__file__).resolve().parents[1]
+if str(_BASE) not in sys.path:
+    sys.path.insert(0, str(_BASE))
+from app import config  # noqa: PLC0415
+DATA_DIR = str(config.DATA_DIR)
+DB_PATH = str(config.DB_PATH)
+TURB_DB = str(Path(config.TURB_ROOT) / "turb.sqlite3")
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36")
@@ -61,7 +66,8 @@ def log(*a) -> None:
 
 def load_account(account_id: int | None, email: str | None) -> dict:
     """返回 {id, email, cookies, session}。session 解密失败也继续（靠 OTP 重登）。"""
-    sys.path.insert(0, "/opt/paycore")
+    if str(_BASE) not in sys.path:
+        sys.path.insert(0, str(_BASE))
     from app.security import Cipher  # noqa: PLC0415
 
     con = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)

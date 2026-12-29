@@ -493,7 +493,7 @@ def load_tooling(module_dir: str | None = None):
     """尝试加载 菲区充值/pure_pay.py（env/代理/刷新）。返回模块或 None。"""
     here = os.path.dirname(os.path.abspath(__file__))
     candidates = [module_dir] if module_dir else []
-    candidates += [os.path.join(here, "..", "菲区充值"), "/opt/dpr/菲区充值", here]
+    candidates += [os.environ.get("DPR_MODULE_DIR", ""), os.path.join(here, "..", "shared"), os.path.join(here, "..", "菲区充值"), here]
     for d in candidates:
         if d and os.path.isfile(os.path.join(d, "pure_pay.py")):
             if d not in sys.path:

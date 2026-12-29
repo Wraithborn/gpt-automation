@@ -51,8 +51,10 @@ from payment_runtime import open_request  # noqa: E402
 from proxy_prefetch import proxy_network_fingerprint  # noqa: E402
 
 CST = timezone(timedelta(hours=8))
-DEFAULT_STATE = os.environ.get("OAICS_CANARY_STATE", "/var/lib/oaics-canary/state.json")
-DEFAULT_LOG_DIR = os.environ.get("OAICS_CANARY_LOG_DIR", "/var/lib/dpr-worker/processor-log")
+_PAYCORE_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_WIN_PAYCORE = os.path.join(os.environ.get("PAYCORE_HOME") or _PAYCORE_ROOT, "data")
+DEFAULT_STATE = os.environ.get("OAICS_CANARY_STATE") or (os.path.join(_WIN_PAYCORE, "oaics_canary_state.json") if os.name == "nt" else "/var/lib/oaics-canary/state.json")
+DEFAULT_LOG_DIR = os.environ.get("OAICS_CANARY_LOG_DIR") or (os.path.join(_WIN_PAYCORE, "logs") if os.name == "nt" else "/var/lib/dpr-worker/processor-log")
 PLAN_API = {"plus": "chatgptplusplan", "go": "chatgptgoplan",
             "pro5": "chatgptprolite", "pro20": "chatgptpro"}
 PLAN_NET_PHP = {"go": 26786, "plus": 98214, "pro5": 579464, "pro20": 891964}

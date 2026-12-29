@@ -22,7 +22,9 @@ import threading
 import time
 from typing import Any
 
-POOL_FILE = "/opt/paycore/data/proxies_gb.txt"
+from . import config
+
+POOL_FILE = str(config.DATA_DIR / "proxies_gb.txt")
 
 _lock = threading.Lock()
 _cursor = 0

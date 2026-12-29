@@ -68,9 +68,16 @@ def resolve_proxy(explicit: str, module_dir: str) -> str:
 
 
 def chrome_path() -> str:
-    for p in ("/opt/google/chrome/chrome", "/usr/bin/google-chrome", "/usr/bin/chromium",
-              "/usr/bin/chromium-browser"):
-        if os.path.isfile(p):
+    candidates = [
+        os.environ.get("CHROME_PATH", ""),
+        "/opt/google/chrome/chrome", "/usr/bin/google-chrome", "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        os.path.join(os.environ.get("LOCALAPPDATA", ""), "Google", "Chrome", "Application", "chrome.exe"),
+    ]
+    for p in candidates:
+        if p and os.path.isfile(p):
             return p
     return ""  # 交给 Playwright 自带浏览器
 

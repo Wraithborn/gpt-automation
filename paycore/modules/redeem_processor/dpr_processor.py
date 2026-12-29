@@ -45,7 +45,7 @@ import uuid
 from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MODULE_DIR = os.environ.get("DPR_MODULE_DIR", "/opt/dpr/菲区充值")
+MODULE_DIR = os.environ.get("DPR_MODULE_DIR") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "shared")
 sys.path.insert(0, MODULE_DIR)
 os.environ.setdefault("DPR_FRONT", "")  # 纯协议：Stripe 侧永远直连
 

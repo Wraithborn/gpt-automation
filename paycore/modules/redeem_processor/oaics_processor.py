@@ -56,7 +56,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from payment_runtime import CURRENT, begin_attempt, mark_step, open_request, task_runtime
 
-MODULE_DIR = os.environ.get("DPR_MODULE_DIR", "/opt/dpr/菲区充值")
+MODULE_DIR = os.environ.get("DPR_MODULE_DIR") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "shared")
 sys.path.insert(0, MODULE_DIR)
 os.environ.setdefault("DPR_FRONT", "")  # 纯协议：Stripe 侧永远直连
 
@@ -650,7 +650,8 @@ def _generic_retry(out: dict, due=None) -> dict:
 
 def _attestation_value() -> str:
     try:
-        p = os.environ.get("OAICS_ATTESTATION", "/opt/dpr/work/attestation.json")
+        _paycore_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        p = os.environ.get("OAICS_ATTESTATION") or os.path.join(os.environ.get("PAYCORE_HOME") or _paycore_root, "data", "attestation.json")
         v = json.load(open(p, encoding="utf-8"))
         return v.get("value", "") if isinstance(v, dict) else v
     except Exception:

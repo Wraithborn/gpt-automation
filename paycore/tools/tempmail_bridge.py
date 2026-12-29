@@ -44,7 +44,8 @@ API = "https://api.mail.tm"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36")
 CODE_RE = re.compile(r"\b(\d{6})\b")
-STORE = "/opt/paycore/data/tempmail_accounts.json"
+_PAYCORE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+STORE = os.environ.get("PAYCORE_TEMPMAIL_STORE") or os.path.join(os.environ.get("PAYCORE_HOME") or _PAYCORE_ROOT, "data", "tempmail_accounts.json")
 _LOCK = threading.Lock()
 
 

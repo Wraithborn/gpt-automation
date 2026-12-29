@@ -29,11 +29,12 @@ from pathlib import Path
 from fastapi import APIRouter, Body, Cookie, HTTPException
 
 from app.session_guard import require_session
+from app import config
 
 router = APIRouter(prefix="/api/pool", tags=["pool"])
 
-TURB_DB = Path(os.environ.get("TURB_ROOT", "/opt/turb-register")) / "turb.sqlite3"
-GPT_DB = Path("/opt/paycore/data/paycore.db")
+TURB_DB = Path(config.TURB_ROOT) / "turb.sqlite3"
+GPT_DB = Path(config.DB_PATH)
 
 # 维护任务同一时刻只允许一个
 _MAINT_LOCK = threading.Lock()

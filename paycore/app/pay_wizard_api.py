@@ -17,10 +17,12 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+from pathlib import Path
+from . import config
 
 router = APIRouter(prefix="/api/pay", tags=["pay-wizard"])
 
-GPT = Path("/opt/paycore")
+GPT = Path(config.HOME)
 if str(GPT / "modules") not in sys.path:
     sys.path.insert(0, str(GPT / "modules"))
 

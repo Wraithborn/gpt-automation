@@ -10,6 +10,7 @@ import hmac
 import httpx
 import ipaddress
 import json
+import os
 import random
 import re
 import secrets
@@ -1558,13 +1559,15 @@ def api_account_set_password(account_id: int, payload: dict = Body(...),
     if not row:
         raise HTTPException(status_code=404, detail="账号不存在")
 
-    cmd = ["xvfb-run", "-a", _sys.executable, "-m", "app.password_setter",
-           "--account-id", str(account_id), "--password", pwd]
+    cmd = ([] if os.name == "nt" else ["xvfb-run", "-a"]) + [
+        _sys.executable, "-m", "app.password_setter",
+        "--account-id", str(account_id), "--password", pwd,
+    ]
     proxy = str(payload.get("proxy") or "").strip()
     if proxy:
         cmd += ["--proxy", proxy]
     try:
-        proc = _sp.run(cmd, cwd="/opt/paycore", capture_output=True, text=True, timeout=420)
+        proc = _sp.run(cmd, cwd=str(config.HOME), capture_output=True, text=True, timeout=420)
     except _sp.TimeoutExpired:
         raise HTTPException(status_code=504, detail="设置密码超时（>420s）")
 

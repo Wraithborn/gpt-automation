@@ -21,16 +21,36 @@ import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-SUPPORT_DIR = "/opt/support_refund"
+_HERE = Path(__file__).resolve().parent
+_REPO_ROOT = _HERE.parents[1]
+def _first_dir(candidates):
+    for p in candidates:
+        if p and Path(p).is_dir():
+            return str(p)
+    return str(candidates[0])
+
+def _first_file(candidates):
+    for p in candidates:
+        if p and Path(p).is_file():
+            return str(p)
+    return str(candidates[0])
+
+SUPPORT_DIR = os.environ.get("GPTCONTROL_REFUND_ROOT") or _first_dir([_REPO_ROOT / "support_refund", "/opt/support_refund"])
 PROCESSOR = os.path.join(SUPPORT_DIR, "refund_processor.py")
-PYTHON = "/opt/paycore/venv/bin/python"
-GRT_DB = "/opt/register-engine-main/runtime/accounts.sqlite3"
+_PAYCORE_HOME = os.environ.get("GPTCONTROL_PAYCORE_ROOT") or _first_dir([_REPO_ROOT / "paycore", "/opt/paycore"])
+PYTHON = os.environ.get("GPTCONTROL_PAYCORE_PYTHON") or _first_file([
+    _REPO_ROOT / "paycore" / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"),
+    "/opt/paycore/venv/bin/python",
+])
+_ENGINE_ROOT = os.environ.get("GPTCONTROL_ENGINE_ROOT") or _first_dir([_REPO_ROOT / "register-engine-main", "/opt/register-engine-main", "/opt/GPT-Register-Tool-main"])
+GRT_DB = os.environ.get("GPTCONTROL_GRT_DB") or os.path.join(_ENGINE_ROOT, "runtime", "accounts.sqlite3")
 JOBS_PATH = os.path.join(ROOT, "refund_jobs.json")
 LOG_DIR = os.path.join(ROOT, "logs", "refunds")
 
@@ -115,6 +135,9 @@ def _reasons() -> list[dict[str, str]]:
 
 
 def _grt_accounts() -> list[dict[str, Any]]:
+    if not os.path.isfile(GRT_DB):
+        # Fresh local/Windows install before the first successful registration.
+        return []
     try:
         con = sqlite3.connect("file:%s?mode=ro" % GRT_DB, uri=True)
         con.row_factory = sqlite3.Row
@@ -209,7 +232,9 @@ def _run_job(job_id: str) -> None:
     started = time.time()
     _update_job(job_id, status="running", started_at=started, log_path=log_path)
     env = dict(os.environ)
-    env.update({"PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8", "PAYCORE_HOME": "/opt/paycore"})
+    env.update({"PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8", "PAYCORE_HOME": _PAYCORE_HOME})
+    env.setdefault("GPTCONTROL_ENGINE_ROOT", _ENGINE_ROOT)
+    env.setdefault("GPTCONTROL_REFUND_ROOT", SUPPORT_DIR)
     result: dict[str, Any] = {}
     exit_code: int | None = None
     lines: list[str] = []

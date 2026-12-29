@@ -30,7 +30,11 @@ import time
 import uuid
 from urllib.parse import quote, urljoin
 
-ROOT = "/opt/register-engine-main"
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_REPO_ROOT = os.path.dirname(_HERE)
+_default_roots = ([os.path.join(_REPO_ROOT, "register-engine-main")]
+                  if os.name == "nt" else ["/opt/register-engine-main", os.path.join(_REPO_ROOT, "register-engine-main")])
+ROOT = os.environ.get("GPTCONTROL_ENGINE_ROOT") or next((p for p in _default_roots if os.path.isdir(p)), _default_roots[0])
 HELP_LOGIN_URL = ("https://help.openai.com/auth/login?redirectTo=%2Fauth%2Flogin-success"
                   "%3FreturnTo%3D%252Fen%253Fchat%253Dtrue")
 

@@ -9,7 +9,8 @@ import urllib.request
 
 def acquire_proxy() -> str:
     url = os.environ.get("DPR_PROXY_BRIDGE_URL", "http://127.0.0.1:18766/v1/lease").strip()
-    token_path = os.environ.get("DPR_PROXY_BRIDGE_TOKEN_FILE", "/opt/dpr/config/proxy_pool_relay.token")
+    _paycore_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    token_path = os.environ.get("DPR_PROXY_BRIDGE_TOKEN_FILE") or os.path.join(os.environ.get("PAYCORE_HOME") or _paycore_root, "data", "proxy_pool_relay.token")
     try:
         token = open(token_path, encoding="utf-8").read().strip()
     except OSError:

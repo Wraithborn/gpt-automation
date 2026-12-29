@@ -1100,7 +1100,7 @@ class TaskRunner:
         try:
             import sys as _sys
 
-            _shared = "/opt/paycore/modules/shared"
+            _shared = str(config.MODULES_DIR / "shared")
             if _shared not in _sys.path:
                 _sys.path.insert(0, _shared)
             import proxyapi_session_pool as _lsp
@@ -1186,7 +1186,7 @@ class TaskRunner:
                     _time.sleep(0.8)
                     continue
                 tried.add(ep)
-                chk = _sp.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}",
+                chk = _sp.run(["curl", "-s", "-o", os.devnull, "-w", "%{http_code}",
                                "--max-time", "20", "-x", ep,
                                "-H", "User-Agent: " + _UA,
                                "-H", "Accept: application/json, text/plain, */*",

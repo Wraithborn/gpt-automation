@@ -3,7 +3,8 @@ Option Explicit
 Dim shell, projectDir, pythonExe, command, appUrl, healthUrl, readyUrl, i
 Set shell = CreateObject("WScript.Shell")
 
-projectDir = "C:\Users\37661\Documents\Codex\2026-08-10\bang\work\repo_0810"
+fso = CreateObject("Scripting.FileSystemObject")
+projectDir = fso.GetParentFolderName(WScript.ScriptFullName)
 pythonExe = projectDir & "\.venv\Scripts\python.exe"
 appUrl = "http://127.0.0.1:8765/"
 readyUrl = appUrl & "api/ready"

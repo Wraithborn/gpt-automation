@@ -174,7 +174,7 @@ def main() -> int:
     ap.add_argument("--poll", type=int, default=120, help="订阅切换轮询秒数（默认 120）")
     ap.add_argument("--proxy", default="", help="代理 URL（缺省用 菲区充值/pure_pay 轮换）")
     ap.add_argument("--module-dir", default="", help="pure_pay.py 所在目录（可选）")
-    ap.add_argument("--config", default="/opt/dpr/config/config.json", help="2captcha key 配置路径")
+    ap.add_argument("--config", default=os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "config.json"), help="2captcha key 配置路径")
     ap.add_argument("--refresh", action="store_true", help="先强制刷新会话（AT 过期时）")
     ap.add_argument("--status", action="store_true", help="只读巡检：订阅/卡/最近发票/失败拒付码")
     ap.add_argument("--bind-only", action="store_true", help="只绑卡(+设默认)后退出（不升级、不扣款）")

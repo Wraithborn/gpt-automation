@@ -45,12 +45,13 @@ from urllib.parse import quote
 from fastapi import APIRouter, Body, Cookie, HTTPException
 
 from app.session_guard import require_session
+from app import config
 
 router = APIRouter(prefix="/api/accounts", tags=["plan-check"])
 
-TURB_ROOT = Path(os.environ.get("TURB_ROOT", "/opt/turb-register"))
+TURB_ROOT = Path(config.TURB_ROOT)
 TURB_DB = TURB_ROOT / "turb.sqlite3"
-GPT_DB = Path("/opt/paycore/data/paycore.db")
+GPT_DB = Path(config.DB_PATH)
 
 CHATGPT = "https://chatgpt.com"
 CHECK_PATH = "/backend-api/accounts/check/v4-2023-04-27"

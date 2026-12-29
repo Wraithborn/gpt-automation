@@ -25,7 +25,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = os.path.dirname(HERE)
 
 sys.path.insert(0, BASE)
-sys.path.insert(0, "/opt/dpr/菲区充值")
+_SHARED_DIR = os.environ.get("DPR_MODULE_DIR") or os.path.join(BASE, "shared")
+sys.path.insert(0, _SHARED_DIR)
 os.environ.setdefault("DPR_FRONT", "")
 
 import pure_pay        # noqa: E402

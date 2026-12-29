@@ -12,20 +12,24 @@ import sys
 import time
 from typing import Any
 
-sys.path.insert(0, "/opt/paycore")
+from pathlib import Path as _Path
+_BASE = _Path(__file__).resolve().parents[1]
+if str(_BASE) not in sys.path:
+    sys.path.insert(0, str(_BASE))
+from app import config  # noqa: PLC0415
 
 from app import openai_credit as oc  # noqa: PLC0415
 
 DEFAULT_CARD_TYPE = "MASTER_B1_5"
 
 # 一个账号只允许产出一次 key：清单持久化，跑前校验、跑后追加
-USED_ACCOUNTS_FILE = "/opt/paycore/data/used_accounts.txt"
+USED_ACCOUNTS_FILE = str(config.DATA_DIR / "used_accounts.txt")
 
 
 def _card_client():
     from app import cardplatform  # noqa: PLC0415
 
-    db = sqlite3.connect("/opt/paycore/data/paycore.db")
+    db = sqlite3.connect(str(config.DB_PATH))
     settings = {k: v for k, v in db.execute("SELECT key, value FROM settings")}
     return cardplatform.client_from_settings(settings), settings, cardplatform
 

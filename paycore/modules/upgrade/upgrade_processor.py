@@ -83,8 +83,8 @@ TIME_BUDGET = max(
     180.0, min(540.0, float(os.environ.get("UPGRADE_TIME_BUDGET_SECONDS", "480")))
 )
 CAPTCHA_CONFIG = os.environ.get(
-    "UPGRADE_CAPTCHA_CONFIG", "/opt/dpr/config/config.json"
-)
+    "UPGRADE_CAPTCHA_CONFIG"
+) or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "config.json")
 
 
 def remaining_budget() -> float:

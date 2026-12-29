@@ -7,9 +7,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
+from pathlib import Path
 
-sys.path.insert(0, "/opt/paycore")
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_PAYCORE = os.environ.get("GPTCONTROL_PAYCORE_ROOT") or (
+    str(_REPO_ROOT / "paycore") if (_REPO_ROOT / "paycore").is_dir() else "/opt/paycore"
+)
+if _PAYCORE not in sys.path:
+    sys.path.insert(0, _PAYCORE)
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")

@@ -1,15 +1,19 @@
-"""运行时路径与默认设置。
+"""运行时路径与默认设置（Linux 服务器 / Windows 本地自适配）。
 
-部署根目录默认 `/opt/paycore`，可用 `PAYCORE_HOME` 覆盖（本地开发用）。
+部署根目录：
+- 若显式设置 PAYCORE_HOME，优先使用；
+- Linux 安装版使用 `/opt/paycore`（存在时）；
+- Windows 本地版或直接从仓库运行，默认使用本文件所在 paycore 目录。
 """
 from __future__ import annotations
 
 import os
 from pathlib import Path
 
-HOME = Path(os.environ.get("PAYCORE_HOME") or "/opt/paycore")
 APP_DIR = Path(__file__).resolve().parent
 CONSOLE_DIR = APP_DIR.parent
+_DEFAULT_HOME = CONSOLE_DIR if (os.name == "nt" or not Path("/opt/paycore").exists()) else Path("/opt/paycore")
+HOME = Path(os.environ.get("PAYCORE_HOME") or _DEFAULT_HOME)
 MODULES_DIR = Path(os.environ.get("PAYCORE_MODULES") or (HOME / "modules"))
 DATA_DIR = Path(os.environ.get("PAYCORE_DATA") or (HOME / "data"))
 LOGS_DIR = Path(os.environ.get("PAYCORE_LOGS") or (HOME / "logs"))
@@ -40,8 +44,9 @@ PROCESSORS = {
     "register": APP_DIR / "register_adapter.py",
 }
 
-# 注册子系统（turp）位置，可由环境变量覆盖
-TURB_ROOT = os.environ.get("TURB_ROOT", "/opt/turb-register")
+# 注册子系统（turb，可由客户自行提供）位置；默认 Linux `/opt/turb-register`，Windows 使用仓库同级目录
+_DEFAULT_TURB = str(CONSOLE_DIR.parent / "turb-register") if os.name == "nt" else "/opt/turb-register"
+TURB_ROOT = os.environ.get("TURB_ROOT") or _DEFAULT_TURB
 
 # 只读 / 辅助 CLI（不产出 ProcessorResult，走通用命令通道）
 CLI_TOOLS = {

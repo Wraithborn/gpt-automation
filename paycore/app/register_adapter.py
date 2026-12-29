@@ -19,7 +19,7 @@ import sys
 import time
 from pathlib import Path
 
-TURB_ROOT = Path(os.environ.get("TURB_ROOT", "/opt/turb-register"))
+TURB_ROOT = Path(os.environ.get("TURB_ROOT", str(Path(__file__).resolve().parents[1] / ".." / "turb-register")))
 
 
 def emit(payload: dict) -> None:
@@ -130,7 +130,7 @@ def pick_worker_proxy(fallback: str) -> str:
     if fallback and fallback.lower().startswith(("socks5://", "socks5h://", "socks4://")):
         return fallback
     try:
-        shared = os.environ.get("DPR_MODULE_DIR") or "/opt/paycore/modules/shared"
+        shared = os.environ.get("DPR_MODULE_DIR") or str(Path(__file__).resolve().parents[1] / "modules" / "shared")
         if shared not in sys.path:
             sys.path.insert(0, shared)
         import proxyapi_session_pool  # noqa: PLC0415

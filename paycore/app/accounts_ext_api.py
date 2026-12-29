@@ -25,10 +25,11 @@ from pathlib import Path
 from fastapi import APIRouter, Body, Cookie, HTTPException, Query
 
 from app.session_guard import require_session
+from app import config
 
 router = APIRouter(prefix="/api/accounts", tags=["accounts-ext"])
 
-TURB_ROOT = Path(os.environ.get("TURB_ROOT", "/opt/turb-register"))
+TURB_ROOT = Path(config.TURB_ROOT)
 TURB_DB = TURB_ROOT / "turb.sqlite3"
 
 # 同一时间只允许一个批量任务在跑
@@ -79,7 +80,7 @@ def _console_index() -> dict:
     没有任何对应关系。凡是需要跨库关联的地方，一律按邮箱对齐。
     """
     out: dict[str, int] = {}
-    db = Path("/opt/paycore/data/paycore.db")
+    db = Path(config.DB_PATH)
     if not db.is_file():
         return out
     try:

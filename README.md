@@ -46,6 +46,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File deploy_windows.ps1 -InstallR
 - AI 可以通过 `AGENTS.md`/Skill 自动识别 Windows 路径并走 Windows 流程；核心注册、账号编排、PayCore、退款、多地区充值代码与 Linux 版一致
 - 依赖：Windows 专用 `paycore/requirements-windows.txt`（去除仅 Linux 的 `uvloop`）、`register-engine-main/requirements-windows.txt`
 - 仍需要客户提供自己的邮箱池、代理、AI Key、PayCore API Key，并按自己的卡台实现 `cardplatform.py`
+- Windows 下 `paycore` 的所有路径（模块目录、数据库、日志、共享运行库、退款子进程、临时邮箱桥、Chrome 路径）都会按仓库相对位置或环境变量解析，不再写死 `/opt/...`；`outlook-register/run_webui.ps1` 与两个 `.vbs` 快捷启动脚本也已改为按自身目录定位
+- 说明：历史辅助组件 `turb-register` 未包含在公开仓库中（Linux/Windows 都一样）；需要用到依赖 `TURB_ROOT` 的旧账号/邮箱适配功能时，请自行提供该目录并设置 `TURB_ROOT`，不影响核心 GPT 协议注册、账号编排、PayCore 设置/订单/卡台和退款主流程
+- 需要浏览器类支付/3DS 链路时，请安装 Playwright Chromium 或 Chrome；可用 `CHROME_PATH` 显式指定，核心协议注册不需要浏览器
 
 ---
 

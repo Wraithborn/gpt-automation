@@ -31,7 +31,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = os.path.dirname(HERE)
 
 sys.path.insert(0, BASE)
-sys.path.insert(0, "/opt/dpr/菲区充值")
+_SHARED_DIR = os.environ.get("DPR_MODULE_DIR") or os.path.join(BASE, "shared")
+sys.path.insert(0, _SHARED_DIR)
 os.environ.setdefault("DPR_FRONT", "")
 
 import pure_pay        # noqa: E402
@@ -127,7 +128,7 @@ class Capture:
 def pick_proxy(region: str):
     if region == "cl":
         try:
-            sys.path.insert(0, "/opt/dpr/pro5-clp/scripts")
+            sys.path.insert(0, os.environ.get("DPR_CL_REGION_DIR") or os.path.join(BASE, "shared"))
             import cl_region_pay as CL  # noqa: E402
             for provider in ("b2proxy", "novproxy", "1024"):
                 proxy, trace = CL.build_region_proxy_checked("CL", provider=provider)

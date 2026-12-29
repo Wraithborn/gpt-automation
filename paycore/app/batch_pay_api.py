@@ -29,6 +29,7 @@ import time
 from pathlib import Path
 
 from fastapi import APIRouter, Body, Cookie, HTTPException
+from app import config
 
 router = APIRouter(prefix="/api/batch-pay", tags=["batch-pay"])
 
@@ -46,7 +47,7 @@ def _require(paycore_session):
     except ImportError:
         pass
 
-TURB_DB = Path(os.environ.get("TURB_ROOT", "/opt/turb-register")) / "turb.sqlite3"
+TURB_DB = Path(config.TURB_ROOT) / "turb.sqlite3"
 
 _LOCK = threading.Lock()
 _JOB_LOCK = threading.Lock()

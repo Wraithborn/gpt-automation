@@ -21,7 +21,7 @@ import sys
 import time
 import traceback
 
-SUPPORT_DIR = "/opt/support_refund"
+SUPPORT_DIR = os.environ.get("GPTCONTROL_REFUND_ROOT") or os.path.dirname(os.path.abspath(__file__))
 if SUPPORT_DIR not in sys.path:
     sys.path.insert(0, SUPPORT_DIR)
 

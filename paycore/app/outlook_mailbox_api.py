@@ -24,8 +24,9 @@ from typing import Any
 import requests
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
+from . import config
 
-POOL = "/opt/paycore/data/outlook_available_4col.txt"
+POOL = str(config.DATA_DIR / "outlook_available_4col.txt")
 GRAPH = "https://graph.microsoft.com/v1.0"
 TOKEN_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
 SCOPE = "https://graph.microsoft.com/.default offline_access"
