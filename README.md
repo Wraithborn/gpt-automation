@@ -123,11 +123,11 @@ READ_ME_FIRST.txt              # 快速索引
 
 ## 快速部署
 
-环境要求：Linux x86_64、root、Python 3.11+、可访问外网；使用 8891 端口需安装 nginx。
+环境要求：Linux x86_64、root、Python 3.11+ 且可用 `venv/ensurepip`（Ubuntu/Debian 需 `python3-venv`，`deploy.sh` 会尝试自动安装）、可访问外网；使用 8891 端口需安装 nginx。
 
 ```bash
-unzip outlook-register-SANITIZED-deployable-src-20261225.zip -d outlook-register-src
-cd outlook-register-src
+git clone https://github.com/awesdfr/gpt-automation.git
+cd gpt-automation
 sudo bash deploy.sh
 ```
 
@@ -172,8 +172,10 @@ sudo bash deploy.sh
 ## 验证与已知限制
 
 - `deploy.sh` 通过 `bash -n` 语法检查；核心 Python 模块通过 `compileall`。
-- 使用独立临时目录导入测试 `paycore.app.server` 成功（`IMPORT_OK`）；默认卡台配置为空，`create_card` 返回 `CARD_PLATFORM_NOT_CONFIGURED`。
-- 源码脱敏后尚未在全新服务器/容器上完成 `deploy.sh` 全流程端到端实测；能否一次注册成功取决于部署者填写的邮箱池、代理、卡台/AI 配置以及目标机 Python/pip/网络环境。
+- 已在 Ubuntu 24.04 / Python 3.12.3 隔离环境从 GitHub 最新源码重新克隆并创建全新 `grt-venv`、`outlook-register/.venv`、`paycore/venv`，三个 `requirements.txt` 安装成功（需要本次更新的 `curl_cffi==0.17.1` / `certifi==2026.11.20`）。
+- 新 venv 下 `sms_tool --init-config`、`--help` 与模块导入成功；`outlook-register` 的 `/api/ready`、`/api/health`、首页和静态资源均返回 200；`paycore` 控制台首页返回 200；`support_refund` 导入成功。
+- `sms_tool --doctor` 在全新环境会提示 Playwright Chromium 未安装；核心 `protocol + passwordless` 注册不依赖浏览器，如需浏览器相关附加链路再执行 `playwright install chromium`。
+- 真实注册成功仍取决于部署者填入自己的有效邮箱池、代理池、AI Key、PayCore API Key 和卡台适配器；`paycore/app/cardplatform.py` 仅为通用占位层，未实现前支付/开卡返回 `CARD_PLATFORM_NOT_CONFIGURED`。Outlook 邮箱注册、账号编排和自动退款不依赖卡台适配。
 - 首次安装依赖包较多，耗时取决于网络。
 
 ---

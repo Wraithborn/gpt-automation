@@ -270,7 +270,7 @@ def deploy_checklist() -> dict:
         ],
         "prerequisites": [
             {"id": "server", "title": "Linux x86_64 服务器", "detail": "建议 Ubuntu 22.04/24.04 或同等级发行版，root 或可 sudo；建议 >=2 vCPU / 4GB RAM / 20GB 可用磁盘"},
-            {"id": "python", "title": "Python >= 3.11", "detail": "deploy.sh 使用 python3 创建 /opt/grt-venv、/opt/outlook-register/.venv、/opt/paycore/venv；可用 PYTHON_BIN 指定"},
+            {"id": "python", "title": "Python >= 3.11 + venv/ensurepip", "detail": "deploy.sh 使用 python3 创建 /opt/grt-venv、/opt/outlook-register/.venv、/opt/paycore/venv；可用 PYTHON_BIN 指定；Ubuntu/Debian 最小系统需 python3-venv（deploy.sh 会尝试自动 apt 安装）"},
             {"id": "network", "title": "公网端口", "detail": "面板默认 8891 -> 127.0.0.1:8765；支付控制台 8788 -> 127.0.0.1:8787（按需要放行）；如需域名 TLS 自备域名/证书"},
             {"id": "os_packages", "title": "基础工具", "detail": "bash、curl、tar、git（可选）；nginx（反向代理 8891/8788，可选但建议）"},
         ],

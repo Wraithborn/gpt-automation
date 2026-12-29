@@ -20,6 +20,27 @@ assert sys.version_info >= (3, 11), "需要 Python 3.11+，当前 %s" % sys.vers
 print("[ok] python", sys.version.split()[0])
 PY
 
+# ── 确保 venv/ensurepip 可用（Ubuntu 最小系统默认可能未安装 python3-venv）──
+if ! "$PYTHON_BIN" -m venv /tmp/.gpt-deploy-venv-check >/dev/null 2>&1; then
+  rm -rf /tmp/.gpt-deploy-venv-check
+  echo "[!] 当前 Python 缺少 venv/ensurepip，尝试安装 python3-venv ..."
+  if command -v apt-get >/dev/null 2>&1; then
+    apt-get update -qq >/dev/null 2>&1 || true
+    apt-get install -y -qq python3-venv >/dev/null 2>&1 || true
+  elif command -v dnf >/dev/null 2>&1; then
+    dnf install -y -q python3-pip >/dev/null 2>&1 || true
+  elif command -v yum >/dev/null 2>&1; then
+    yum install -y -q python3-pip >/dev/null 2>&1 || true
+  fi
+  rm -rf /tmp/.gpt-deploy-venv-check
+  if ! "$PYTHON_BIN" -m venv /tmp/.gpt-deploy-venv-check >/dev/null 2>&1; then
+    rm -rf /tmp/.gpt-deploy-venv-check
+    echo "[!] Python venv 仍不可用，请先安装 python3-venv（Ubuntu/Debian: apt install -y python3-venv）后重跑"
+    exit 1
+  fi
+fi
+rm -rf /tmp/.gpt-deploy-venv-check
+
 echo "[1/10] 复制源码到 /opt ..."
 for d in outlook-register support_refund register-engine-main paycore; do
   if [ -e "$BASE/$d" ]; then

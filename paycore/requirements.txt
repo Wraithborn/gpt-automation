@@ -1,5 +1,5 @@
 # paycore backend dependencies (captured from tested /opt/paycore/venv, Python 3.11)
-curl_cffi==0.17.0
+curl_cffi==0.17.1
 annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.15.1
@@ -9,7 +9,7 @@ beautifulsoup4==4.15.0
 blessed==1.52.0
 browserforge==1.2.4
 camoufox==0.5.8
-certifi==2026.7.22
+certifi==2026.11.20
 cffi==2.1.1
 charset-normalizer==3.5.2
 click==8.5.0

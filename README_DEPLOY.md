@@ -4,11 +4,11 @@
 
 ## 一、一键部署
 
-环境：Linux x86_64、root、Python 3.11+、可访问外网；使用 8891 端口需安装 nginx。
+环境：Linux x86_64、root、Python 3.11+ 且可用 `venv/ensurepip`（Ubuntu/Debian 需 `python3-venv`，`deploy.sh` 会尝试自动安装）、可访问外网；使用 8891 端口需安装 nginx。
 
 ```bash
-unzip outlook-register-SANITIZED-deployable-src-20261225.zip -d outlook-register-src
-cd outlook-register-src
+git clone https://github.com/awesdfr/gpt-automation.git
+cd gpt-automation
 sudo bash deploy.sh
 ```
 
