@@ -28,10 +28,53 @@ from pathlib import Path
 
 from . import db
 
-GRT_ROOT = "/opt/register-engine-main"
-GRT_PYTHON = "/opt/grt-venv/bin/python"
-GRT_DB = GRT_ROOT + "/runtime/accounts.sqlite3"
 _HERE = Path(__file__).resolve().parent
+_REPO_ROOT = _HERE.parents[1]
+
+
+def _resolve_engine_root() -> str:
+    """Resolve the GPT protocol engine directory on Linux (deploy) and Windows (local)."""
+    for key in ("GPTCONTROL_ENGINE_ROOT", "GRT_ROOT"):
+        value = os.environ.get(key, "").strip()
+        if value:
+            return value
+    candidates = [
+        Path("/opt/register-engine-main"),
+        Path("/opt/GPT-Register-Tool-main"),
+        _REPO_ROOT / "register-engine-main",
+        Path.cwd() / "register-engine-main",
+    ]
+    for candidate in candidates:
+        if candidate.is_dir():
+            return str(candidate)
+    return str(candidates[0])
+
+
+def _resolve_engine_python(engine_root: str) -> str:
+    for key in ("GPTCONTROL_GRT_PYTHON", "GRT_PYTHON"):
+        value = os.environ.get(key, "").strip()
+        if value:
+            return value
+    if os.name == "nt":
+        candidates = [
+            _REPO_ROOT / "grt-venv" / "Scripts" / "python.exe",
+            Path(engine_root).parent / "grt-venv" / "Scripts" / "python.exe",
+        ]
+    else:
+        candidates = [
+            Path("/opt/grt-venv/bin/python"),
+            _REPO_ROOT / "grt-venv" / "bin" / "python",
+            Path(engine_root).parent / "grt-venv" / "bin" / "python",
+        ]
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+    return str(candidates[0])
+
+
+GRT_ROOT = _resolve_engine_root()
+GRT_PYTHON = _resolve_engine_python(GRT_ROOT)
+GRT_DB = os.environ.get("GPTCONTROL_GRT_DB") or str(Path(GRT_ROOT) / "runtime" / "accounts.sqlite3")
 LOG_DIR = _HERE / "logs"
 TMP_DIR = _HERE / "grt_runs"
 SUPPORTED_KINDS = {"icloud_relay", "outlook"}
@@ -257,6 +300,8 @@ def _run(run_id: str, account: dict, options: dict, log_file: Path) -> None:
             cmd += ["--proxy", proxy]
         env = dict(os.environ)
         env.update({"PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"})
+        if os.name == "nt" and not env.get("ENGINE_REGISTER_CONFIG_DIR"):
+            env["ENGINE_REGISTER_CONFIG_DIR"] = str(_REPO_ROOT / "data" / "RegisterEngine" / "config")
         try:
             proc = subprocess.Popen(
                 cmd, cwd=GRT_ROOT, env=env, stdin=subprocess.DEVNULL,

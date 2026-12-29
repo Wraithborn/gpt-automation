@@ -1,5 +1,10 @@
 # 部署与配置说明（脱敏可部署版）
 
+## 部署目标
+
+- **Linux x86_64 服务器**：使用 `deploy.sh`（systemd + nginx，默认安装到 `/opt/...`）
+- **Windows 10/11 或 Windows Server x64 本地/单机**：使用 `deploy_windows.ps1`（PowerShell，Python 3.12+ x64，在当前仓库目录创建 venv 并启动本机进程，不需要管理员/systemd/nginx；面板 `127.0.0.1:8765`、PayCore `127.0.0.1:8787`）。停止/重启见 `stop_windows.ps1` / `start_windows.ps1`。
+
 本包是可交付部署的**脱敏源码**：包含 gpt全流程注册机、内置协议注册引擎、自动退款执行器，以及协议支付后端源码。所有真实凭据、个人/上游身份信息、卡台厂商实现与名称、代理账号、AI Key、硬编码支付公钥、邮箱/账号数据库和日志均已移除。
 
 ## 一、一键部署

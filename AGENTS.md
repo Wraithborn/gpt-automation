@@ -2,6 +2,8 @@
 
 本仓库是 **gpt全流程注册机**：最新 GPT 协议注册（`register-engine-main/sms_tool`，protocol + passwordless + 邮箱 OTP，无需 SMS 接码）+ 账号编排 + PayCore 协议支付/退款/卡台 + 多地区充值。
 
+部署目标支持 **Linux x86_64**（`deploy.sh`）和 **Windows 本地/单机**（`deploy_windows.ps1`，Python 3.12+ x64，不需要管理员/systemd/nginx）。如果用户给的是 `D:\...` 这类 Windows 本地路径，走 Windows 模式，不要尝试运行 Linux 的 `deploy.sh`。
+
 ## 强制规则：先加载项目 Skill
 
 当用户要求**部署、安装、升级、体检、诊断、导入邮箱/代理、启动 GPT 注册、查看账号/运行记录、支付、退款、卡台对接、多地区充值**等任何本项目的使用或运维任务时：

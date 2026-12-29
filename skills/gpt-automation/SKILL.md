@@ -14,6 +14,10 @@ description: "AI 部署、检查、运维和驱动 gpt全流程注册机（GPT �
 
 统一调用入口：`python3 skills/gpt-automation/scripts/gptctl.py`（全部输出 JSON，参数可加 `--json`）。
 
+支持两种部署目标（同一仓库，不另建项目）：
+- **Linux 服务器**：`deploy.sh` + systemd + nginx（默认 `/opt/...`）
+- **Windows 本地/单机**：`deploy_windows.ps1` + `start_windows.ps1` / `stop_windows.ps1`（本机进程，127.0.0.1:8765 / 8787，不需要管理员/systemd/nginx；需要 64 位 Python 3.12+）
+
 > **核心原则：先只读检查 → 向人要材料 → validate → plan → 人工确认 → apply → verify。**
 > 绝不在聊天中回显真实密钥，绝不把真实凭据提交 GitHub；支付/退款/开卡等资金或账号操作必须有客户明确指令和确认参数。
 
@@ -151,3 +155,41 @@ python3 skills/gpt-automation/scripts/gptctl.py refund start --data-file refund-
 - [references/troubleshooting.md](references/troubleshooting.md) — 常见部署/运行问题
 - [capabilities.json](capabilities.json) — 机器可读能力/风险/确认要求
 - [templates/deploy-inputs.example.env](templates/deploy-inputs.example.env) — 部署输入模板（无真实密钥）
+
+---
+
+## 六、Windows 本地模式（客户把项目放到 `D:\...` 时）
+
+当目标路径是 Windows 本地目录（例如 `D:\注册机\九思 gpt注册机`）时，**不要执行 `deploy.sh`**，改走 Windows 模式：
+
+1. 先确认环境：
+   ```powershell
+   py -3.12 --version   # 或 python --version；需要 64 位 Python 3.12+
+   python skills\gpt-automation\scripts\gptctl.py doctor --json
+   python skills\gpt-automation\scripts\gptctl.py deploy checklist --json
+   ```
+   `gptctl` 会自动识别 Windows 并返回 `mode: windows-local`（不需要 SSH 凭据）。
+2. 客户把材料写入 `deploy-inputs.local.env` 后：
+   ```powershell
+   python skills\gpt-automation\scripts\gptctl.py deploy validate --inputs deploy-inputs.local.env --json
+   python skills\gpt-automation\scripts\gptctl.py deploy plan --json
+   ```
+3. 客户明确确认后部署：
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File deploy_windows.ps1 -InstallRoot . -ConfirmDeploy
+   # 或统一入口：
+   python skills\gpt-automation\scripts\gptctl.py deploy apply --repo-root . --confirm DEPLOY --json
+   ```
+   脚本会在当前仓库目录创建 `grt-venv`、`outlook-register\.venv`、`paycore\venv`，安装依赖并启动：
+   - 面板：`http://127.0.0.1:8765/`
+   - PayCore：`http://127.0.0.1:8787/`
+4. 停止/重启：
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File stop_windows.ps1 -InstallRoot .
+   powershell -NoProfile -ExecutionPolicy Bypass -File start_windows.ps1 -InstallRoot .
+   ```
+5. 验收：
+   ```powershell
+   python skills\gpt-automation\scripts\gptctl.py deploy verify --json
+   ```
+   Windows 模式仍使用同一套 GPT 协议注册、账号编排、PayCore、退款和多地区充值代码；真实凭据只留在本机，不提交仓库。

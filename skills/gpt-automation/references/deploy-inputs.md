@@ -4,6 +4,8 @@
 
 ## 1. 所有部署必须
 
+> Windows 本地模式：不需要 SSH/root/systemd/nginx；需要 64 位 Python 3.12+，其余业务材料相同。运行 `gptctl deploy checklist` 会自动按当前系统返回 Windows 或 Linux 清单；Windows 输入模板见 `templates/deploy-inputs-windows.example.env`。
+
 | 项 | 输入变量 | 说明 |
 |---|---|---|
 | 服务器 SSH | `DEPLOY_HOST`、`DEPLOY_PORT`（默认 22）、`DEPLOY_USER`（默认 root）、`DEPLOY_PASSWORD` 或 `DEPLOY_KEY_PATH` | AI 远程登录执行部署；若 AI 已在目标机本地执行可省略 |

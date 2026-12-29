@@ -32,6 +32,7 @@ from pathlib import Path
 VERSION = "1.0.0"
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SKILL_DIR = Path(__file__).resolve().parents[1]
+IS_WINDOWS = os.name == "nt" or platform.system().lower() == "windows"
 
 
 def env(name: str, default: str = "") -> str:
@@ -198,7 +199,7 @@ def build_doctor() -> dict:
     checks.append(check_item("register_engine_protocol", bool(engine) and (Path(engine) / "sms_tool" / "registration" / "orchestrator.py").is_file(), "包含最新 GPT protocol/passwordless 注册引擎"))
     checks.append(check_item("paycore_source", bool(paycore) and (Path(paycore) / "app" / "server.py").is_file(), paycore or "未找到 paycore"))
     checks.append(check_item("refund_source", bool(refund) and (Path(refund) / "refund_agent.py").is_file(), refund or "未找到 support_refund"))
-    checks.append(check_item("python>=3.11", sys.version_info >= (3, 11), platform.python_version()))
+    checks.append(check_item("python>=3.12" if IS_WINDOWS else "python>=3.11", sys.version_info >= ((3, 12) if IS_WINDOWS else (3, 11)), platform.python_version()))
 
     svc = {
         "outlook-register": service_state("outlook-register"),
@@ -258,7 +259,7 @@ def build_status() -> dict:
     return out
 
 
-def deploy_checklist() -> dict:
+def _deploy_checklist_base() -> dict:
     return {
         "ok": True,
         "project": "gpt全流程注册机",
@@ -300,6 +301,26 @@ def deploy_checklist() -> dict:
     }
 
 
+def deploy_checklist() -> dict:
+    data = _deploy_checklist_base()
+    if IS_WINDOWS:
+        data["mode"] = "windows-local"
+        data["prerequisites"] = [
+            {"id": "windows", "title": "Windows 10/11 x64 或 Windows Server 2019+", "detail": "本地进程模式，不需要 root/systemd/nginx；建议 >=4GB RAM、>=10GB 可用磁盘"},
+            {"id": "python", "title": "Python 3.12 x64 + venv", "detail": "deploy_windows.ps1 会用 Python 创建 grt-venv、outlook-register\\.venv、paycore\\venv；可用 -PythonExe 指定 python.exe"},
+            {"id": "ports", "title": "本地端口", "detail": "面板默认 127.0.0.1:8765（本机直接访问）；PayCore 默认 127.0.0.1:8787；让 AI/客户机访问可在 Windows 防火墙放行或加 Nginx/反向代理"},
+            {"id": "network", "title": "可访问外网", "detail": "安装依赖、访问 OpenAI/Outlook/PayCore 上游需要联网；真实业务另需可用代理池"},
+        ]
+        data["required_for_all"] = [
+            {"id": "repo", "title": "本仓库源码（含 Windows 部署脚本）", "fields": ["gpt-automation 仓库或解压目录，如 D:\\注册机\\九思 gpt注册机"], "secret": False, "why": "deploy_windows.ps1 直接在当前仓库目录创建 venv 并以本机进程启动服务，不需要 SSH"},
+        ]
+        data["inputs_template"] = "skills/gpt-automation/templates/deploy-inputs-windows.example.env"
+        data["secret_policy"] = "真实凭据只放本地 deploy-inputs.local.env 或目标服务器 .env；绝不提交 GitHub、绝不在回复中回显；validate 只返回缺失项与掩码。"
+    else:
+        data["mode"] = "linux-server"
+    return data
+
+
 def validate_inputs(path: str) -> dict:
     data = parse_inputs(path)
     missing = []
@@ -313,21 +334,26 @@ def validate_inputs(path: str) -> dict:
         low = v.lower()
         return (not v) or any(x in low for x in ("replace_with", "your_", "example", "changeme", "placeholder", "***")) or low in ("none", "null", "todo")
 
-    required = ["DEPLOY_HOST", "DEPLOY_USER"]
-    for k in required:
-        v = val(k)
-        if not v:
-            missing.append({"key": k, "group": "deploy", "reason": "必填"})
-        else:
-            present[k] = v if k != "DEPLOY_HOST" else mask_host(v)
-    has_cred = bool(val("DEPLOY_PASSWORD") or val("DEPLOY_KEY_PATH"))
-    if not has_cred:
-        missing.append({"key": "DEPLOY_PASSWORD|DEPLOY_KEY_PATH", "group": "deploy", "reason": "至少提供一个 SSH 密码或私钥路径"})
-    elif val("DEPLOY_KEY_PATH") and not Path(val("DEPLOY_KEY_PATH")).is_file():
-        warnings.append({"key": "DEPLOY_KEY_PATH", "reason": "路径不存在（如果验证在另一台机器上执行可忽略）"})
-    for k in ("DEPLOY_PASSWORD", "DEPLOY_KEY_PATH"):
-        if val(k):
-            present[k] = mask(val(k))
+    if not IS_WINDOWS:
+        required = ["DEPLOY_HOST", "DEPLOY_USER"]
+        for k in required:
+            v = val(k)
+            if not v:
+                missing.append({"key": k, "group": "deploy", "reason": "必填"})
+            else:
+                present[k] = v if k != "DEPLOY_HOST" else mask_host(v)
+        has_cred = bool(val("DEPLOY_PASSWORD") or val("DEPLOY_KEY_PATH"))
+        if not has_cred:
+            missing.append({"key": "DEPLOY_PASSWORD|DEPLOY_KEY_PATH", "group": "deploy", "reason": "至少提供一个 SSH 密码或私钥路径"})
+        elif val("DEPLOY_KEY_PATH") and not Path(val("DEPLOY_KEY_PATH")).is_file():
+            warnings.append({"key": "DEPLOY_KEY_PATH", "reason": "路径不存在（如果验证在另一台机器上执行可忽略）"})
+        for k in ("DEPLOY_PASSWORD", "DEPLOY_KEY_PATH"):
+            if val(k):
+                present[k] = mask(val(k))
+    else:
+        for k in ("DEPLOY_HOST", "DEPLOY_USER", "DEPLOY_PASSWORD", "DEPLOY_KEY_PATH"):
+            if val(k):
+                present[k] = mask_host(val(k)) if k == "DEPLOY_HOST" else mask(val(k))
 
     # registration materials
     for key, group in (("GPTCONTROL_MAILBOX_FILE", "registration"), ("GPTCONTROL_PROXY_FILE", "registration")):
@@ -397,6 +423,23 @@ def mask_host(value: str) -> str:
 def deploy_plan(repo_root: str = "") -> dict:
     root = Path(repo_root).resolve() if repo_root else REPO_ROOT
     doctor = build_doctor()
+    if IS_WINDOWS:
+        return {
+            "ok": True,
+            "mode": "windows-local",
+            "repo_root": str(root),
+            "current_state": {"doctor_ok": doctor.get("ok"), "missing": doctor.get("missing"), "paths": doctor.get("paths")},
+            "steps": [
+                {"id": "1_preflight", "title": "Windows / Python 3.12 / 磁盘 / 端口体检", "command": "python skills/gpt-automation/scripts/gptctl.py doctor --json", "mutating": False},
+                {"id": "2_materials", "title": "收集业务材料并校验", "command": "python skills/gpt-automation/scripts/gptctl.py deploy validate --inputs deploy-inputs.local.env --json", "mutating": False, "note": "Windows 本地模式不需要 SSH 材料；需要 Outlook 邮箱池、注册代理池，支付另需 PayCore API Key + 客户自己的卡台适配器"},
+                {"id": "3_install", "title": "创建 Windows 虚拟环境并安装依赖", "command": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy_windows.ps1 -InstallRoot . -ConfirmDeploy", "mutating": True, "note": "在当前仓库目录创建 grt-venv、outlook-register\\.venv、paycore\\venv；不写系统目录、不需要管理员"},
+                {"id": "4_start", "title": "启动 PayCore 与注册面板本机进程", "detail": "PayCore 127.0.0.1:8787；面板 127.0.0.1:8765；PID/日志存于仓库 data\\run 与 logs 目录", "mutating": True},
+                {"id": "5_configure", "title": "配置业务材料", "detail": "编辑 support_refund\\.env；在面板导入 Outlook 邮箱池、代理池；生成 PayCore API Key 后填入面板；按客户卡台文档实现 paycore\\app\\cardplatform.py", "mutating": True},
+                {"id": "6_verify", "title": "验收", "command": "python skills/gpt-automation/scripts/gptctl.py deploy verify --json", "mutating": False},
+            ],
+            "rollback": "Windows 本地模式不覆盖系统目录；停止进程（stop_windows.ps1）后删除三个 venv 即可重装，业务数据/配置在仓库各目录的可备份文件中。",
+            "confirm_required": "确认后执行：gptctl deploy apply --repo-root <repo> --confirm DEPLOY（Windows 自动调用 deploy_windows.ps1）",
+        }
     return {
         "ok": True,
         "repo_root": str(root),
@@ -420,6 +463,20 @@ def deploy_apply(repo_root: str, confirm: str) -> dict:
     if confirm != "DEPLOY":
         return {"ok": False, "error": "缺少明确确认；请先运行 deploy plan 并向客户确认，再执行 --confirm DEPLOY", "mutating": False}
     root = Path(repo_root).resolve() if repo_root else REPO_ROOT
+    if IS_WINDOWS:
+        ps = root / "deploy_windows.ps1"
+        if not ps.is_file():
+            return {"ok": False, "error": "未找到 deploy_windows.ps1: %s" % ps}
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps), "-InstallRoot", str(root), "-ConfirmDeploy"]
+        py_exe = env("GPTCONTROL_PYTHON")
+        if py_exe:
+            cmd += ["-PythonExe", py_exe]
+        try:
+            r = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True, timeout=1800)
+            tail = ((r.stdout or "") + "\n" + (r.stderr or ""))[-4000:]
+            return {"ok": r.returncode == 0, "exit_code": r.returncode, "output_tail": tail, "next": "运行 gptctl deploy verify --json；按 checklist 补齐 PayCore API Key / cardplatform / support_refund .env / 邮箱池与代理"}
+        except Exception as exc:
+            return {"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)}
     script = root / "deploy.sh"
     if not script.is_file():
         return {"ok": False, "error": "未找到 deploy.sh: %s" % script}

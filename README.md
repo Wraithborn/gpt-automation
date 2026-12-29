@@ -30,6 +30,23 @@ AI 代理打开仓库时会先读到 `AGENTS.md` / `CLAUDE.md`（以及 `.claude
 - 结果：`1/1 registered successfully`，注册结果、access/session/refresh token 与 TOTP 均已正常落库
 - 本记录不含任何真实邮箱、密码、Token、TOTP secret、代理或服务器敏感信息
 
+## 🪟 Windows 版本（同一仓库）
+
+除 Linux 服务器（`deploy.sh`）外，现支持 **Windows 本地/单机模式**：把仓库克隆/解压到任意 Windows 目录（例如 `D:\注册机\九思 gpt注册机`），使用 64 位 **Python 3.12+**：
+
+```powershell
+python skills\gpt-automation\scripts\gptctl.py doctor --json
+python skills\gpt-automation\scripts\gptctl.py deploy checklist --json
+powershell -NoProfile -ExecutionPolicy Bypass -File deploy_windows.ps1 -InstallRoot . -ConfirmDeploy
+```
+
+- 脚本会在当前仓库目录创建 `grt-venv`、`outlook-register\.venv`、`paycore\venv`，不需要管理员、systemd 或 nginx
+- 启动后：面板 `http://127.0.0.1:8765/`，PayCore `http://127.0.0.1:8787/`
+- 停止/重启：`stop_windows.ps1` / `start_windows.ps1`
+- AI 可以通过 `AGENTS.md`/Skill 自动识别 Windows 路径并走 Windows 流程；核心注册、账号编排、PayCore、退款、多地区充值代码与 Linux 版一致
+- 依赖：Windows 专用 `paycore/requirements-windows.txt`（去除仅 Linux 的 `uvloop`）、`register-engine-main/requirements-windows.txt`
+- 仍需要客户提供自己的邮箱池、代理、AI Key、PayCore API Key，并按自己的卡台实现 `cardplatform.py`
+
 ---
 
 ## 🚀 项目交流 · 靠谱 IP 选购 · 限时充值福利
@@ -172,6 +189,7 @@ sudo bash deploy.sh
 ## 验证与已知限制
 
 - `deploy.sh` 通过 `bash -n` 语法检查；核心 Python 模块通过 `compileall`。
+- **Windows 本地模式已端到端实测**：在 Windows PowerShell 5.1 + 64 位 Python 3.13 隔离副本执行 `deploy_windows.ps1 -InstallRoot . -ConfirmDeploy`，成功创建 `grt-venv` / `outlook-register\.venv` / `paycore\venv`、安装三套依赖、初始化引擎配置（`data\RegisterEngine\config`）、启动 PayCore 与面板；面板 `/api/ready`、`/api/stats`、首页（`gpt全流程注册机`）与 PayCore 首页均返回 200，`stop_windows.ps1` 可停止；`grt_engine` 在 Windows 下自动解析仓库内引擎与 venv 路径。
 - 已在 Ubuntu 24.04 / Python 3.12.3 隔离环境从 GitHub 最新源码重新克隆并创建全新 `grt-venv`、`outlook-register/.venv`、`paycore/venv`，三个 `requirements.txt` 安装成功（需要本次更新的 `curl_cffi==0.17.1` / `certifi==2026.11.20`）。
 - 新 venv 下 `sms_tool --init-config`、`--help` 与模块导入成功；`outlook-register` 的 `/api/ready`、`/api/health`、首页和静态资源均返回 200；`paycore` 控制台首页返回 200；`support_refund` 导入成功。
 - `sms_tool --doctor` 在全新环境会提示 Playwright Chromium 未安装；核心 `protocol + passwordless` 注册不依赖浏览器，如需浏览器相关附加链路再执行 `playwright install chromium`。

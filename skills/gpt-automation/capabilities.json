@@ -4,6 +4,7 @@
   "project": "gpt全流程注册机",
   "entrypoint": "python3 skills/gpt-automation/scripts/gptctl.py",
   "output": "JSON on stdout; all commands accept --json",
+  "platforms": ["linux-x86_64 (deploy.sh/systemd/nginx)", "windows-local (deploy_windows.ps1, Python 3.12+ x64, local processes 127.0.0.1:8765/8787)"],
   "core_scope": [
     "latest GPT protocol registration (register-engine-main/sms_tool: protocol + passwordless + mailbox OTP, no SMS)",
     "account orchestration (mailbox pool, account pool, single registration, auto loop, proxy pool, registered results, run logs)",
@@ -17,7 +18,7 @@
     {"command": "deploy checklist", "risk": "readonly", "requires_confirmation": false, "description": "输出部署所需材料清单（人类可据此准备）"},
     {"command": "deploy validate --inputs FILE", "risk": "readonly", "requires_confirmation": false, "description": "校验部署输入文件；只返回缺失项/掩码，不回显密钥"},
     {"command": "deploy plan", "risk": "readonly", "requires_confirmation": false, "description": "输出部署步骤、备份/回滚说明与当前体检摘要"},
-    {"command": "deploy apply --repo-root PATH --confirm DEPLOY", "risk": "high", "requires_confirmation": true, "confirm": "DEPLOY", "description": "执行 deploy.sh 安装源码/venv/systemd/nginx；可能覆盖 /opt 下既有部署（自动备份为 .bak-时间戳）"},
+    {"command": "deploy apply --repo-root PATH --confirm DEPLOY", "risk": "high", "requires_confirmation": true, "confirm": "DEPLOY", "description": "Linux: 执行 deploy.sh 安装源码/venv/systemd/nginx（可能覆盖 /opt，自动备份 .bak-时间戳）；Windows: 自动调用 deploy_windows.ps1 在当前仓库目录创建 venv 并启动本机进程 8765/8787"},
     {"command": "deploy verify", "risk": "readonly", "requires_confirmation": false, "description": "部署后验收：doctor + 服务/统计 HTTP 检查"},
     {"command": "api METHOD /api/... [--data-file FILE] --confirm API", "risk": "variable", "requires_confirmation": true, "confirm": "API", "description": "统一调用面板 API；GET 不需要确认，非 GET 需要 --confirm API"},
     {"command": "runs list", "risk": "readonly", "requires_confirmation": false, "description": "列出注册运行记录"},

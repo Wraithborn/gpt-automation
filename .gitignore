@@ -38,5 +38,6 @@ deploy-inputs*.local.*
 __pycache__/
 .venv/
 venv/
+grt-venv/
 node_modules/
 .DS_Store

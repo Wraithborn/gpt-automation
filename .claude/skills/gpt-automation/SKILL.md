@@ -5,6 +5,8 @@ description: "部署、体检、运维和驱动 gpt全流程注册机：GPT 协�
 
 # gpt-automation（Claude Code 自动发现入口）
 
+支持 Linux x86_64（`deploy.sh`）与 Windows 本地/单机（`deploy_windows.ps1`，Python 3.12+ x64，不需要管理员/systemd/nginx）。目标为 `D:\...` 等 Windows 本地路径时走 Windows 模式。
+
 请先阅读仓库根目录的 `skills/gpt-automation/SKILL.md` 与 `skills/gpt-automation/capabilities.json`，并严格按其中的标准流程调用：
 
 ```bash

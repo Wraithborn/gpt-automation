@@ -5,6 +5,8 @@ description: "Deploy, inspect, and operate gpt-automation (GPT protocol registra
 
 # gpt-automation
 
+Supports Linux x86_64 (`deploy.sh`) and Windows local/single-machine (`deploy_windows.ps1`, Python 3.12+ x64, no admin/systemd/nginx required). For a Windows local path such as `D:\...`, use the Windows workflow.
+
 Before acting, read the canonical project skill at `skills/gpt-automation/SKILL.md` and `skills/gpt-automation/capabilities.json` in the repository root. Use the JSON CLI:
 
 ```bash
